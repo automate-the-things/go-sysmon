@@ -389,7 +389,9 @@ Otherwise `503 Service Unavailable` with a one-line reason, for example
 `not ready: latest snapshot is 42s old, more than the 15s allowed`,
 `not ready: server is draining`, or the monitor's own error before the first
 snapshot. The container image's `HEALTHCHECK` and `docker-compose.yml` probe
-this route.
+this route through `sysmon-server healthcheck`, which finds the address the
+way `serve` does and exits 0 only on a `200`; see
+[the container healthcheck](container.md#healthcheck).
 
 Both probes are plain text with `Cache-Control: no-store`, answer `HEAD`, and
 sit beside the other routes on the server's handler, so an application that
