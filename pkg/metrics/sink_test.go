@@ -4,6 +4,7 @@
 package metrics
 
 import (
+	"reflect"
 	"regexp"
 	"sort"
 	"strings"
@@ -25,6 +26,17 @@ func richSnapshot() *types.Snapshot {
 			TotalBytes: 100, UsedBytes: 60, UsedPercent: 60, SwapPercent: 5,
 			SwapInPages: 1204, SwapOutPages: 5310, SwapCountersAvailable: true,
 			PageSizeBytes: 16384,
+			// A ZFS host, so every memory series the catalog charts is
+			// exported, the ARC's among them. The five segments sum to total:
+			// applications 40, ARC 20, page cache 25 (30 - 5 - 5 + 5), slab 5,
+			// free 10.
+			FreeBytes: 10, CachedBytes: 30, SlabReclaimableBytes: 5,
+			SharedBytes: 5, BuffersBytes: 5, KernelAvailableBytes: 25,
+			ARCBytes: u64(20), ARCMinBytes: u64(5), ARCReclaimableBytes: u64(15),
+			Breakdown: &types.MemoryBreakdown{
+				ApplicationsBytes: 40, ARCBytes: u64(20), PageCacheBytes: 25,
+				SlabReclaimableBytes: 5, FreeBytes: 10,
+			},
 		},
 		Sensors: types.SensorData{
 			CoreTemps:    []types.CoreTemp{{CoreID: 0, TempCelsius: 44}},
@@ -73,6 +85,17 @@ func richSnapshot() *types.Snapshot {
 			{ID: "a", Rule: "disk_full", Severity: types.SeverityCritical, Resource: "/", Category: "storage"},
 			{ID: "b", Rule: "cpu_high", Severity: types.SeverityWarning, Resource: "cpu", Category: "cpu"},
 		},
+	}
+}
+
+func u64(v uint64) *uint64 { return &v }
+
+// The fixture's breakdown is the one the collector would send for its memory
+// fields, so a test reading either sees the same host.
+func TestRichSnapshot_BreakdownIsTheOneFormula(t *testing.T) {
+	m := richSnapshot().Memory
+	if got := m.ComputeBreakdown(); !reflect.DeepEqual(&got, m.Breakdown) {
+		t.Errorf("fixture breakdown %+v, the formula gives %+v", *m.Breakdown, got)
 	}
 }
 
