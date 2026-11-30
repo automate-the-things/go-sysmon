@@ -165,6 +165,29 @@ test.describe('Memory Tab, total RAM bar', () => {
     await expect(page.getByTestId('memory-bar-legend')).toContainText('ZFS ARC');
   });
 
+  test("the kernel's MemAvailable is its own reading beside the ARC-adjusted one", async ({ page }) => {
+    await mockSnapshotFeed(page, {
+      memory: {
+        total_bytes: 64 * GiB,
+        used_percent: 50,
+        available_bytes: 32 * GiB,
+        kernel_available_bytes: 12 * GiB,
+        arc_bytes: 20 * GiB,
+        breakdown: {
+          applications_bytes: 30 * GiB,
+          arc_bytes: 20 * GiB,
+          page_cache_bytes: 5 * GiB,
+          slab_reclaimable_bytes: 1 * GiB,
+          free_bytes: 8 * GiB,
+        },
+      },
+    });
+    await page.goto('/');
+    await openTab(page, 'Memory');
+
+    await expect(page.getByText(/Kernel MemAvailable: 12\.0 GB\./)).toBeVisible();
+  });
+
   test('the headline percent is used_percent', async ({ page }) => {
     await mockSnapshotFeed(page, { memory: plainMemory });
     await page.goto('/');
