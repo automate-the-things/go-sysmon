@@ -36,9 +36,12 @@
     startMs: number;
     endMs: number;
     height?: string;
+    /** Stack the lines as filled areas, for parts that add up to a whole:
+     * the memory segments, stacked, are total RAM. */
+    stacked?: boolean;
   }
 
-  let { series, unit, startMs, endMs, height = "220px" }: Props = $props();
+  let { series, unit, startMs, endMs, height = "220px", stacked = false }: Props = $props();
 
   let container: HTMLDivElement;
   let chart: ECharts | null = null;
@@ -128,6 +131,8 @@
         data: drawn(lineWithBreaks(line.points, line.stepMs)),
         smooth: false,
         symbol: "none",
+        stack: stacked ? "total" : undefined,
+        areaStyle: stacked ? { color: p.series[idx % p.series.length], opacity: 0.5 } : undefined,
         lineStyle: { color: p.series[idx % p.series.length], width: 1.5 },
         itemStyle: { color: p.series[idx % p.series.length] },
       })),
@@ -183,7 +188,7 @@
   style="width:100%;height:{height};"
 ></div>
 {#if series.length > 1}
-  <ul class="sr-only" aria-label="Chart lines">
+  <ul class="sr-only" aria-label={stacked ? "Chart areas, stacked" : "Chart lines"}>
     {#each series as s, i (i)}<li>{s.name}</li>{/each}
   </ul>
 {/if}

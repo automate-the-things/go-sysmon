@@ -135,4 +135,10 @@ test.describe("rate formatting", () => {
     expect(unitLabel("bytes_per_second")).toBe("bytes per second");
     expect(unitLabel("count")).toBe("");
   });
+
+  test("a memory segment reads as bytes, scaled, never as a rate", () => {
+    expect(formatValue(7 * 1024 ** 3, "bytes")).toBe("7.0 GB");
+    expect(formatValue(0, "bytes")).toBe("0 B");
+    expect(unitLabel("bytes")).toBe("bytes");
+  });
 });

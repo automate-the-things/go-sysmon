@@ -161,7 +161,7 @@ func TestGenerate_EveryUnionIsGenerated(t *testing.T) {
 		"Severity":     {[]string{"info", "warning", "critical"}, []string{"  severity: Severity;"}},
 		"NodeStatus":   {[]string{"healthy", "warning", "critical", "unreachable"}, []string{"  status: NodeStatus;"}},
 		"ConfigSource": {[]string{"default", "config file", "env", "flag", "runtime"}, []string{"  source: ConfigSource;"}},
-		"HistoryUnit":  {[]string{"percent", "bytes_per_second", "celsius", "watts", "count"}, []string{"  unit: HistoryUnit;"}},
+		"HistoryUnit":  {[]string{"percent", "bytes", "bytes_per_second", "celsius", "watts", "count"}, []string{"  unit: HistoryUnit;"}},
 		"BuildMatch":   {[]string{"same", "different", "unknown"}, []string{"  build_match: BuildMatch;"}},
 	}
 	for name, want := range unions {

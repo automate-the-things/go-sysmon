@@ -81,6 +81,25 @@ buffers_bytes` with no byte in it twice. A test in
 `pkg/collector/memory_arc_test.go` pins that identity against a fixture
 meminfo.
 
+Every reading also carries `breakdown`: total RAM as the five segments the
+memory page draws as one bar, from one function,
+`types.MemoryInfo.ComputeBreakdown` (`pkg/types/types.go`):
+
+```
+free_bytes             = MemFree
+slab_reclaimable_bytes = SReclaimable
+page_cache_bytes       = Cached - SReclaimable - Shmem + Buffers
+arc_bytes              = the ARC's size            (absent without an ARC)
+applications_bytes     = total - the four above    (Shmem lands here)
+```
+
+The counters are read at slightly different moments, so a segment can come
+out negative or the parts can exceed the whole. Each segment is clamped at
+zero and capped at what is left of total, in the order above, so the five
+always sum to `total_bytes`. The exporter's segment gauges and the history
+catalog's `memory_*` keys come from the same function, so the bar, the chart
+and a PromQL query agree.
+
 A host without the file (no ZFS module loaded) is unchanged and carries no
 ARC fields. A file that does not parse is treated the same, with one debug
 log line for the life of the process; it never fails the collect. The

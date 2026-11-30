@@ -223,6 +223,8 @@ func (c *MemoryCollector) Collect() error {
 			"path", arcstatsPath, "error", err)
 	}
 	applyARC(info, arc)
+	breakdown := info.ComputeBreakdown()
+	info.Breakdown = &breakdown
 
 	info.DIMMs = c.dimmsWithoutTemperatures()
 	info.TempSensorDetected = applyDIMMTemperatures(info.DIMMs, c.logger)

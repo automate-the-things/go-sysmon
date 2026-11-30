@@ -56,8 +56,11 @@ absent commit means the node said nothing, never that it agrees with yours.
 the ZFS ARC above its floor as available on a host that has one; the kernel's
 own `MemAvailable` is `memory.kernel_available_bytes`. The ARC fields
 `memory.arc_bytes`, `memory.arc_min_bytes` and `memory.arc_reclaimable_bytes`
-are additive and omitted entirely on a host without ZFS — see
-[MemoryInfo](../types/reference.md#memoryinfo).
+are additive and omitted entirely on a host without ZFS. `memory.breakdown` is
+total RAM as five segments that sum to `memory.total_bytes`
+(`applications_bytes`, `arc_bytes` only with an ARC, `page_cache_bytes`,
+`slab_reclaimable_bytes`, `free_bytes`); it is additive and absent from an
+older node — see [MemoryInfo](../types/reference.md#memoryinfo).
 
 `node_name` is the name this node writes its history under — the Prometheus
 `instance` label, which is its `fleet.local_name` or, unset, its hostname. An
@@ -546,8 +549,11 @@ hide the date picker or report a failure.
 `key` is not the metric name. Several keys share a metric and differ only by a
 label matcher — `psi_cpu` and `psi_memory` are both `sysmon_psi_full_avg10`.
 
-`unit` is one of `percent`, `bytes_per_second`, `celsius`, `watts` or
-`count`. A counter is always drawn in `bytes_per_second`, as a rate.
+`unit` is one of `percent`, `bytes`, `bytes_per_second`, `celsius`, `watts`
+or `count`. A counter is always drawn in `bytes_per_second`, as a rate. The
+memory segments (`memory_applications`, `memory_arc`, `memory_page_cache`,
+`memory_slab_reclaimable`, `memory_free`) are in `bytes`; stacked, they are
+total RAM.
 
 ### Counters
 

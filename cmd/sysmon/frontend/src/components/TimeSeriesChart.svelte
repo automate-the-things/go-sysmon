@@ -33,6 +33,8 @@
     showXAxis?: boolean;
     smooth?: boolean;
     areaStyle?: boolean;
+    /** Stack the series, for parts that add up to a whole. */
+    stacked?: boolean;
   }
 
   let {
@@ -41,6 +43,7 @@
     showXAxis = false,
     smooth = true,
     areaStyle = true,
+    stacked = false,
   }: Props = $props();
 
   let container: HTMLDivElement;
@@ -117,6 +120,7 @@
       series: s.map((ser, idx) => ({
         name: ser.label,
         type: "line",
+        stack: stacked ? "total" : undefined,
         data: drawn(ser.data),
         smooth,
         symbol: "none",

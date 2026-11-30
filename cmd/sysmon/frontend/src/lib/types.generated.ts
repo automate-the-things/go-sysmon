@@ -51,6 +51,7 @@ export type DriveSlotSource =
  */
 export type HistoryUnit =
   | "percent"
+  | "bytes"
   | "bytes_per_second"
   | "celsius"
   | "watts"
@@ -1401,6 +1402,33 @@ export interface LoadAverage {
   load15: number;
 }
 
+/**
+ * MemoryBreakdown is total RAM as five segments, each byte counted once, that
+ * sum to MemoryInfo.TotalBytes. It is what the memory page's bar draws and
+ * what the sysmon_memory_*_bytes segment gauges export, so every view agrees.
+ */
+export interface MemoryBreakdown {
+  /**
+   * ApplicationsBytes is what is left: process memory, the non-reclaimable
+   * slab, and Shmem, which lives in the page cache but cannot be dropped.
+   */
+  applications_bytes: number;
+  /**
+   * ARCBytes is the whole ZFS ARC, its floor included. Nil, and absent from
+   * the JSON, on a host without one: no segment, not a zero segment.
+   */
+  arc_bytes?: number | null;
+  /**
+   * PageCacheBytes is the droppable page cache and buffers:
+   * Cached - SReclaimable - Shmem + Buffers.
+   */
+  page_cache_bytes: number;
+  /** SlabReclaimableBytes is meminfo's SReclaimable. */
+  slab_reclaimable_bytes: number;
+  /** FreeBytes is meminfo's MemFree. */
+  free_bytes: number;
+}
+
 /** MemoryInfo contains detailed memory information. */
 export interface MemoryInfo {
   /** Physical RAM */
@@ -1444,6 +1472,12 @@ export interface MemoryInfo {
   arc_bytes?: number | null;
   arc_min_bytes?: number | null;
   arc_reclaimable_bytes?: number | null;
+  /**
+   * Breakdown is total RAM split into the segments the memory page draws,
+   * from ComputeBreakdown. The collector sets it on every reading; it is
+   * nil, and absent from the JSON, from a node built before it existed.
+   */
+  breakdown?: MemoryBreakdown | null;
   /** Swap occupancy: how much swap currently holds pages. */
   swap_total_bytes: number;
   swap_used_bytes: number;
