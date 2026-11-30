@@ -451,6 +451,15 @@ integration-test: docker-build
 	@mkdir -p $(TEST_LOG_DIR)
 	docker run --rm --privileged $(DOCKER_IMAGE) $(PKGTEST) integration $(COVERAGE_FLOOR) 2>&1 | tee $(TEST_LOG_DIR)/integration.log
 
+# integration-test-project-docs proves the project-docs row of docs/SPEC.md:
+# SPEC.md, an agreeing ROADMAP.md and a feature folder per feature. It reads
+# the working tree on the host, since the devcontainer's .dockerignore drops
+# docs/ (inside it the suite skips).
+.PHONY: integration-test-project-docs
+integration-test-project-docs:
+	@mkdir -p $(TEST_LOG_DIR)
+	go test -tags integration -count=1 ./test/integration/projectdocs/ 2>&1 | tee $(TEST_LOG_DIR)/integration-project-docs.log
+
 docker-build:
 	docker build -t $(DOCKER_IMAGE) -f $(DEVCONTAINER_DOCKERFILE) .
 
