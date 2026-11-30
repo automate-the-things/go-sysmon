@@ -10,4 +10,6 @@
   when a certificate is configured. The image's address moves from `CMD` to
   `ENV SYSMON_SERVER_ADDR=:8080`, read by both, and the image no longer
   installs curl. An `--addr` given only to `serve` is not seen by the probe;
-  set `SYSMON_SERVER_ADDR` or `server.addr` instead (#104).
+  set `SYSMON_SERVER_ADDR` or `server.addr` instead. `serve` now logs one
+  warning at start when the address it listens on is not the one the probe
+  would find, naming both (#104).

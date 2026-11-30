@@ -188,7 +188,18 @@ To move the address, change it where both commands read it:
 **An `--addr` given only to `serve` is not seen by the probe.** The healthcheck
 is a separate process, and under `--pid=host` it cannot read `serve`'s command
 line; it probes the address from the environment or the file, finds nothing
-there, and the container reports `unhealthy` while serving normally.
+there, and the container reports `unhealthy` while serving normally. `serve`
+says so at start: when the address it listens on is not the one the probe
+would find without flags (from the environment, the default config file and
+the defaults), it logs one warning naming both and telling you to set
+`SYSMON_SERVER_ADDR` or `server.addr` instead. `docker logs sysmon` shows it:
+
+```
+level=WARN msg="healthcheck: sysmon-server healthcheck will not find this listener; set SYSMON_SERVER_ADDR or server.addr in the config file instead of passing --addr to serve" listening=127.0.0.1:8081 probed=:8080
+```
+
+The same warning appears on a host that runs `serve --addr` outside a
+container; there it is harmless unless something runs the probe.
 
 ## The image
 
