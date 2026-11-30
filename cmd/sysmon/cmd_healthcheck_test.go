@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bytes"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -9,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/spf13/cobra"
 )
 
 // readyServer starts a server answering /readyz with status on a random
@@ -69,7 +73,10 @@ func TestHealthcheck_AddrFlag(t *testing.T) {
 func TestHealthcheck_WildcardHostProbesLoopback(t *testing.T) {
 	path := noConfig(t)
 	_, addr := readyServer(t, http.StatusOK, false)
-	_, port, _ := net.SplitHostPort(addr)
+	_, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		t.Fatalf("split %q: %v", addr, err)
+	}
 	for _, a := range []string{":" + port, "0.0.0.0:" + port} {
 		if err := runHealthcheck(t, "--config", path, "--addr", a); err != nil {
 			t.Errorf("healthcheck --addr %s: %v", a, err)
@@ -210,6 +217,53 @@ func TestProbeURL(t *testing.T) {
 		got, err := probeURL(tc.addr, tc.tls)
 		if (err == nil) != tc.wantOK || got != tc.want {
 			t.Errorf("probeURL(%q, %v) = %q, %v; want %q, ok=%v", tc.addr, tc.tls, got, err, tc.want, tc.wantOK)
+		}
+	}
+}
+
+// serveStartWarning runs serve's start-up configuration path with the given
+// --addr (none when addr is empty) and the image's SYSMON_SERVER_ADDR=:8080,
+// and returns what it logged about the healthcheck.
+func serveStartWarning(t *testing.T, addr string) string {
+	t.Helper()
+	probePath := noConfig(t)
+	withServeConfig(t, "")
+	t.Setenv("SYSMON_SERVER_ADDR", ":8080")
+
+	cmd := &cobra.Command{Use: "serve"}
+	cmd.Flags().StringVar(&serveAddr, "addr", serveAddr, "")
+	if addr != "" {
+		if err := cmd.Flags().Set("addr", addr); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mgr, err := loadServeConfig(cmd)
+	if err != nil {
+		t.Fatalf("loadServeConfig(): %v", err)
+	}
+
+	var buf bytes.Buffer
+	warnIfProbeMisses(slog.New(slog.NewTextHandler(&buf, nil)), mgr.Current(), probePath)
+	return buf.String()
+}
+
+// The report's repro: the image run as `serve --addr 127.0.0.1:8081`.
+func TestServeStart_WarnsWhenAddrFlagHidesTheListenerFromTheHealthcheck(t *testing.T) {
+	got := serveStartWarning(t, "127.0.0.1:8081")
+	for _, want := range []string{"level=WARN", "127.0.0.1:8081", ":8080", "SYSMON_SERVER_ADDR"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("start-up log = %q, want it to contain %q", got, want)
+		}
+	}
+	if n := strings.Count(got, "\n"); n != 1 {
+		t.Errorf("start-up log has %d lines, want one warning: %q", n, got)
+	}
+}
+
+func TestServeStart_NoWarningWhenTheHealthcheckFindsTheListener(t *testing.T) {
+	for _, addr := range []string{"", ":8080", "0.0.0.0:8080"} {
+		if got := serveStartWarning(t, addr); got != "" {
+			t.Errorf("--addr %q: start-up log = %q, want no warning", addr, got)
 		}
 	}
 }
