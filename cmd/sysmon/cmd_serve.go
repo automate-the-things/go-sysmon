@@ -141,6 +141,7 @@ func runServeCmd(cmd *cobra.Command, _ []string) error {
 		"commit", gitCommit,
 		"built", buildDate,
 	)
+	warnIfProbeMisses(slog.Default(), cfg, config.DefaultPath)
 
 	// Report environment problems once, up front. The dashboard cannot show
 	// what the process is not permitted to read, and a silent gap looks like

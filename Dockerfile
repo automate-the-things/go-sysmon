@@ -63,11 +63,8 @@ RUN go build -trimpath -tags nvml \
 # --- runtime ----------------------------------------------------------------
 # Debian rather than Alpine: CGO means the binary is linked against glibc, and
 # a musl base would need a separate toolchain for no real gain.
-FROM debian:trixie-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2 AS runtime
+FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS runtime
 
-# curl is here for the healthcheck only. The image has no shell-based tooling
-# otherwise, and "is the process alive" is a weak check for a monitor: the
-# failure worth catching is a server that is running but no longer serving.
 # apt-get upgrade, not just install: the base layer's packages are as old as
 # the pinned digest, and the image scan fails on any with a fix available.
 # Upgrading takes each Debian security fix as it is published. Every build
@@ -75,7 +72,7 @@ FROM debian:trixie-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f0
 # (`make check-runtime-uncached`).
 RUN apt-get update \
     && apt-get upgrade -y --no-install-recommends \
-    && apt-get install -y --no-install-recommends ca-certificates curl \
+    && apt-get install -y --no-install-recommends ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=builder /out/sysmon-server /usr/local/bin/sysmon-server
@@ -91,12 +88,21 @@ EXPOSE 8080
 # No shell form: signals reach the process directly, so docker stop is a clean
 # shutdown rather than a 10-second SIGKILL wait.
 ENTRYPOINT ["/usr/local/bin/sysmon-server"]
-CMD ["serve", "--addr", ":8080"]
+
+# The listen address is in the environment, not in CMD, because serve and the
+# healthcheck both read it from there. The healthcheck runs as a separate
+# process and, under --pid=host, cannot read serve's argv: an --addr given
+# only to serve is an address the probe never sees. Move the listener with
+# -e SYSMON_SERVER_ADDR=... (or server.addr in a mounted config file) and both
+# follow.
+ENV SYSMON_SERVER_ADDR=:8080
+CMD ["serve"]
 
 # Readiness, not liveness: / is the static asset server and answers 200 while
-# the collector is stalled, which is the failure worth reporting (#261).
+# the collector is stalled, which is the failure worth reporting (#261). The probe is the
+# binary itself (`sysmon-server healthcheck`), so the image carries no curl.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-    CMD curl -fsS http://127.0.0.1:8080/readyz >/dev/null || exit 1
+    CMD ["/usr/local/bin/sysmon-server", "healthcheck"]
 
 LABEL org.opencontainers.image.title="go-sysmon" \
       org.opencontainers.image.description="Real-time Linux system monitor with an embedded web dashboard" \

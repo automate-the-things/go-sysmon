@@ -338,6 +338,25 @@ sysmon serve --addr :8080 --interval 1000
 The full verb and flag index, including `host` and the `--index` flag, is
 in [cli.md](cli.md).
 
+### healthcheck
+
+Request `/readyz` where `serve` listens and exit `0` only on a `200`; the
+container image's `HEALTHCHECK`. The address is resolved as `serve` resolves
+it — flags, `SYSMON_SERVER_*`, the config file, defaults — and a wildcard host
+is probed on loopback. See [server/cli.md](../server/cli.md#sysmon-healthcheck).
+
+```bash
+sysmon healthcheck --addr :8080 --timeout 3s
+```
+
+| Flag         | Type     | Default | Description                         |
+|--------------|----------|---------|-------------------------------------|
+| `--addr`     | string   | `:8080` | The listen address `serve` was given |
+| `--tls-cert` | string   | *(none)* | The certificate `serve` was given; probes over HTTPS |
+| `--tls-key`  | string   | *(none)* | The key `serve` was given           |
+| `--config`   | string   | `/etc/go-sysmon/sysmon.yaml` | YAML configuration; missing is not an error |
+| `--timeout`  | duration | `3s`    | Give up on the probe after this long |
+
 ### version
 
 Print the build version, git commit, and build date.
