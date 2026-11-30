@@ -162,6 +162,30 @@ func Write(m Sink, snap *types.Snapshot) {
 	m.Gauge("sysmon_memory_used_bytes", "Used physical memory.", float64(snap.Memory.UsedBytes))
 	m.Gauge("sysmon_memory_used_percent", "Used physical memory as a percentage.", snap.Memory.UsedPercent)
 	m.Gauge("sysmon_swap_used_percent", "Used swap as a percentage.", snap.Memory.SwapPercent)
+	// The kernel's own MemAvailable, beside the used figures above, which on
+	// a ZFS host also count the reclaimable ARC as available. Omitted when
+	// zero: a peer too old to report it would otherwise chart as a host with
+	// nothing available.
+	if snap.Memory.KernelAvailableBytes > 0 {
+		m.Gauge("sysmon_memory_kernel_available_bytes",
+			"Memory the kernel estimates is available (/proc/meminfo MemAvailable), not counting the ZFS ARC.",
+			float64(snap.Memory.KernelAvailableBytes))
+	}
+	// The ZFS ARC, only on a host that has one: a zero would read as an empty
+	// cache, which is a different thing from no ZFS at all.
+	if arc := snap.Memory.ARCBytes; arc != nil {
+		m.Gauge("sysmon_memory_arc_bytes", "Size of the ZFS ARC.", float64(*arc))
+	}
+	if floor := snap.Memory.ARCMinBytes; floor != nil {
+		m.Gauge("sysmon_memory_arc_min_bytes",
+			"The ZFS ARC's floor (c_min), which it does not shrink below and which counts as used.",
+			float64(*floor))
+	}
+	if reclaimable := snap.Memory.ARCReclaimableBytes; reclaimable != nil {
+		m.Gauge("sysmon_memory_arc_reclaimable_bytes",
+			"ZFS ARC above its floor, counted as available memory.",
+			float64(*reclaimable))
+	}
 	// The kernel's page size, which turns the paging counters below into
 	// bytes: it is 4 KiB on x86 but 16 or 64 KiB on some arm64 kernels, so no
 	// constant in a query could. Omitted when unknown -- a reading from a peer

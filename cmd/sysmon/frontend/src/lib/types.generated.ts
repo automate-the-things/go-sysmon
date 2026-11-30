@@ -1409,11 +1409,41 @@ export interface MemoryInfo {
   available_bytes: number;
   free_bytes: number;
   used_percent: number;
-  /** Buffers/Cache (Linux) */
+  /**
+   * KernelAvailableBytes is the kernel's own MemAvailable estimate, as read.
+   * On most hosts it equals AvailableBytes. On a ZFS host AvailableBytes
+   * also counts the reclaimable ARC (below), which the kernel's estimate
+   * cannot see; this field keeps the kernel's figure for whoever needs it.
+   */
+  kernel_available_bytes: number;
+  /**
+   * Buffers/Cache (Linux). CachedBytes is meminfo's Cached plus
+   * SReclaimable (gopsutil folds the reclaimable slab in), and it includes
+   * Shmem (SharedBytes), which lives in the page cache but cannot be
+   * dropped. The droppable page cache is therefore
+   * CachedBytes - SlabReclaimableBytes - SharedBytes + BuffersBytes.
+   */
   buffers_bytes: number;
   cached_bytes: number;
   shared_bytes: number;
   slab_bytes: number;
+  slab_reclaimable_bytes: number;
+  /**
+   * ZFS ARC, from /proc/spl/kstat/zfs/arcstats. The ARC is ZFS's own cache:
+   * it shrinks under memory pressure like the page cache does, but the
+   * kernel counts it as used, not as cache, so MemAvailable leaves it out.
+   * ARCReclaimableBytes is what the ARC can give back: its size above its
+   * floor c_min, max(size - c_min, 0); the floor stays counted as used.
+   * AvailableBytes is KernelAvailableBytes plus ARCReclaimableBytes, and
+   * UsedBytes and UsedPercent follow from it.
+   *
+   * All three are nil, and absent from the JSON, on a host without ZFS or
+   * whose arcstats could not be read. Zero is a reading: an ARC at or below
+   * its floor reclaims nothing.
+   */
+  arc_bytes?: number | null;
+  arc_min_bytes?: number | null;
+  arc_reclaimable_bytes?: number | null;
   /** Swap occupancy: how much swap currently holds pages. */
   swap_total_bytes: number;
   swap_used_bytes: number;

@@ -576,6 +576,49 @@ func TestWrite_PageSizeOmittedWhenUnknown(t *testing.T) {
 	}
 }
 
+// TestWrite_ARCGaugesOnlyWithAnARC: a ZFS host exports its ARC, its floor and
+// the part counted as available, and the kernel's own MemAvailable beside
+// them. A host without ZFS exports no ARC series at all, rather than zeros
+// that would read as an empty cache.
+func TestWrite_ARCGaugesOnlyWithAnARC(t *testing.T) {
+	size, floor, reclaimable := uint64(10<<30), uint64(1<<30), uint64(9<<30)
+	zfs := render(&types.Snapshot{Memory: types.MemoryInfo{
+		TotalBytes: 16 << 30, KernelAvailableBytes: 2 << 30,
+		ARCBytes: &size, ARCMinBytes: &floor, ARCReclaimableBytes: &reclaimable,
+	}})
+	for _, want := range []string{
+		"# TYPE sysmon_memory_kernel_available_bytes gauge\n",
+		"sysmon_memory_kernel_available_bytes 2.147483648e+09\n",
+		"# TYPE sysmon_memory_arc_bytes gauge\n",
+		"sysmon_memory_arc_bytes 1.073741824e+10\n",
+		"sysmon_memory_arc_min_bytes 1.073741824e+09\n",
+		"sysmon_memory_arc_reclaimable_bytes 9.663676416e+09\n",
+	} {
+		if !strings.Contains(zfs, want) {
+			t.Errorf("exposition is missing %q\n---\n%s", want, zfs)
+		}
+	}
+
+	plain := render(&types.Snapshot{Memory: types.MemoryInfo{
+		TotalBytes: 16 << 30, KernelAvailableBytes: 2 << 30,
+	}})
+	if strings.Contains(plain, "sysmon_memory_arc_") {
+		t.Errorf("a host without an ARC exported ARC series:\n%s", plain)
+	}
+	if !strings.Contains(plain, "sysmon_memory_kernel_available_bytes 2.147483648e+09\n") {
+		t.Errorf("the kernel's MemAvailable is exported on every host:\n%s", plain)
+	}
+
+	// Zero is a reading: an ARC at its floor reclaims nothing, and says so.
+	var zero uint64
+	atFloor := render(&types.Snapshot{Memory: types.MemoryInfo{
+		ARCBytes: &floor, ARCMinBytes: &floor, ARCReclaimableBytes: &zero,
+	}})
+	if !strings.Contains(atFloor, "sysmon_memory_arc_reclaimable_bytes 0\n") {
+		t.Errorf("a zero reclaimable ARC was not exported:\n%s", atFloor)
+	}
+}
+
 // TestWrite_EverySeriesIsUnique writes a two-socket host with two of every
 // device and checks no two samples share a metric name and label set. Two that
 // did would be one series with two values at one time: a scrape keeps an

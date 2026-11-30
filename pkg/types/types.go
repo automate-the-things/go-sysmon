@@ -1384,11 +1384,35 @@ type MemoryInfo struct {
 	AvailableBytes uint64  `json:"available_bytes"`
 	FreeBytes      uint64  `json:"free_bytes"`
 	UsedPercent    float64 `json:"used_percent"`
-	// Buffers/Cache (Linux)
-	BuffersBytes uint64 `json:"buffers_bytes"`
-	CachedBytes  uint64 `json:"cached_bytes"`
-	SharedBytes  uint64 `json:"shared_bytes"`
-	SlabBytes    uint64 `json:"slab_bytes"`
+	// KernelAvailableBytes is the kernel's own MemAvailable estimate, as read.
+	// On most hosts it equals AvailableBytes. On a ZFS host AvailableBytes
+	// also counts the reclaimable ARC (below), which the kernel's estimate
+	// cannot see; this field keeps the kernel's figure for whoever needs it.
+	KernelAvailableBytes uint64 `json:"kernel_available_bytes"`
+	// Buffers/Cache (Linux). CachedBytes is meminfo's Cached plus
+	// SReclaimable (gopsutil folds the reclaimable slab in), and it includes
+	// Shmem (SharedBytes), which lives in the page cache but cannot be
+	// dropped. The droppable page cache is therefore
+	// CachedBytes - SlabReclaimableBytes - SharedBytes + BuffersBytes.
+	BuffersBytes         uint64 `json:"buffers_bytes"`
+	CachedBytes          uint64 `json:"cached_bytes"`
+	SharedBytes          uint64 `json:"shared_bytes"`
+	SlabBytes            uint64 `json:"slab_bytes"`
+	SlabReclaimableBytes uint64 `json:"slab_reclaimable_bytes"`
+	// ZFS ARC, from /proc/spl/kstat/zfs/arcstats. The ARC is ZFS's own cache:
+	// it shrinks under memory pressure like the page cache does, but the
+	// kernel counts it as used, not as cache, so MemAvailable leaves it out.
+	// ARCReclaimableBytes is what the ARC can give back: its size above its
+	// floor c_min, max(size - c_min, 0); the floor stays counted as used.
+	// AvailableBytes is KernelAvailableBytes plus ARCReclaimableBytes, and
+	// UsedBytes and UsedPercent follow from it.
+	//
+	// All three are nil, and absent from the JSON, on a host without ZFS or
+	// whose arcstats could not be read. Zero is a reading: an ARC at or below
+	// its floor reclaims nothing.
+	ARCBytes            *uint64 `json:"arc_bytes,omitempty"`
+	ARCMinBytes         *uint64 `json:"arc_min_bytes,omitempty"`
+	ARCReclaimableBytes *uint64 `json:"arc_reclaimable_bytes,omitempty"`
 	// Swap occupancy: how much swap currently holds pages.
 	SwapTotalBytes uint64  `json:"swap_total_bytes"`
 	SwapUsedBytes  uint64  `json:"swap_used_bytes"`

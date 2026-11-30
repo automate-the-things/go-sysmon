@@ -52,6 +52,13 @@ is unaffected — and they are omitted entirely by a node that does not state it
 build, which is what a binary built without the release `-ldflags` does. An
 absent commit means the node said nothing, never that it agrees with yours.
 
+`memory.available_bytes`, `memory.used_bytes` and `memory.used_percent` count
+the ZFS ARC above its floor as available on a host that has one; the kernel's
+own `MemAvailable` is `memory.kernel_available_bytes`. The ARC fields
+`memory.arc_bytes`, `memory.arc_min_bytes` and `memory.arc_reclaimable_bytes`
+are additive and omitted entirely on a host without ZFS — see
+[MemoryInfo](../types/reference.md#memoryinfo).
+
 `node_name` is the name this node writes its history under — the Prometheus
 `instance` label, which is its `fleet.local_name` or, unset, its hostname. An
 aggregator compares it with the name it holds for the node and reports the
@@ -173,6 +180,9 @@ instead of `/api/snapshot` (#76).
   a scheduler needs to place work (#239). `cpu_count` is logical cores and
   `load_1`/`load_5`/`load_15` the raw load averages. `memory_total_bytes` and
   `memory_available_bytes` are RAM and the part available without swapping.
+  On a ZFS host the available part includes the ARC above its floor, which
+  ZFS gives back under pressure (the node's `memory.available_bytes`; see
+  [MemoryInfo](../types/reference.md#memoryinfo)).
   `cpu_count` or `memory_total_bytes` of 0 is unknown, and so are the loads
   beside a `cpu_count` of 0.
 - `disk_free_bytes` and `disk_total_bytes` are the filesystem holding the

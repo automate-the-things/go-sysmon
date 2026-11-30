@@ -1174,6 +1174,55 @@ func TestEvaluate_SwapSilentOnOccupancyAlone(t *testing.T) {
 	}
 }
 
+// TestEvaluate_MemoryHighIgnoresReclaimableARC (#105): a ZFS host whose
+// kernel MemAvailable is nearly gone, but only because the ARC holds memory
+// it will give back, is not short of memory. memory_high reads UsedPercent,
+// which the collector computes with the ARC above its floor counted as
+// available, so it stays silent; the same host with its ARC at its floor
+// still fires.
+func TestEvaluate_MemoryHighIgnoresReclaimableARC(t *testing.T) {
+	const gib = uint64(1) << 30
+	cfg := defaults()
+	if cfg.MemoryPct <= 0 || cfg.MemoryPct > 95 {
+		t.Fatalf("test assumes a default memory threshold in (0, 95], got %v", cfg.MemoryPct)
+	}
+
+	// 64 GiB, 2 GiB of it MemAvailable: 96.9% used by the kernel's count.
+	// 38 GiB of ARC sits above its 2 GiB floor, so 40 GiB is available and
+	// 24 GiB (37.5%) is used.
+	size, floor, reclaimable := 40*gib, 2*gib, 38*gib
+	zfs := &types.Snapshot{Memory: types.MemoryInfo{
+		TotalBytes:           64 * gib,
+		KernelAvailableBytes: 2 * gib,
+		AvailableBytes:       40 * gib,
+		UsedBytes:            24 * gib,
+		UsedPercent:          37.5,
+		ARCBytes:             &size,
+		ARCMinBytes:          &floor,
+		ARCReclaimableBytes:  &reclaimable,
+	}}
+	if a := find(alert.New().Evaluate(cfg, zfs, time.Now()), alert.RuleMemoryHigh); a != nil {
+		t.Errorf("memory_high fired on reclaimable ARC alone: %+v", a)
+	}
+
+	// The ARC at its floor reclaims nothing: the kernel's view stands, and
+	// the host really is out of memory.
+	var zero uint64
+	atFloor := &types.Snapshot{Memory: types.MemoryInfo{
+		TotalBytes:           64 * gib,
+		KernelAvailableBytes: 2 * gib,
+		AvailableBytes:       2 * gib,
+		UsedBytes:            62 * gib,
+		UsedPercent:          96.875,
+		ARCBytes:             &floor,
+		ARCMinBytes:          &floor,
+		ARCReclaimableBytes:  &zero,
+	}}
+	if a := find(alert.New().Evaluate(cfg, atFloor, time.Now()), alert.RuleMemoryHigh); a == nil {
+		t.Error("memory_high did not fire on a host whose ARC is at its floor")
+	}
+}
+
 // TestEvaluate_SwapDegradedInputs covers every way the rate cannot be trusted.
 // Each must stay silent rather than invent a reading.
 func TestEvaluate_SwapDegradedInputs(t *testing.T) {
