@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 
 	"github.com/jeremyhahn/go-sysmon/pkg/types"
@@ -141,7 +142,7 @@ func TestApplyARC_NoARCLeavesTheKernelView(t *testing.T) {
 	applyARC(info, nil)
 
 	want := kernelView()
-	if *info != *want {
+	if !reflect.DeepEqual(info, want) {
 		t.Errorf("got %+v, want the kernel view unchanged %+v", info, want)
 	}
 	if info.ARCBytes != nil || info.ARCMinBytes != nil || info.ARCReclaimableBytes != nil {

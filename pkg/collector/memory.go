@@ -4,6 +4,9 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/binary"
+	"errors"
+	"fmt"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -27,6 +30,10 @@ var smbiosTablePath = "/sys/firmware/dmi/tables/DMI"
 // fixture instead of reading the host, whose counters move under the test and
 // cannot express the absent case at all.
 var vmstatPath = "/proc/vmstat"
+
+// arcstatsPath is the OpenZFS ARC's kstat file. It exists only where the zfs
+// module is loaded, and is a variable for the same reason as vmstatPath.
+var arcstatsPath = "/proc/spl/kstat/zfs/arcstats"
 
 const (
 	// SMBIOS structure type for Memory Device.
@@ -175,15 +182,17 @@ func (c *MemoryCollector) Collect() error {
 	}
 
 	info := &types.MemoryInfo{
-		TotalBytes:     vm.Total,
-		UsedBytes:      vm.Used,
-		AvailableBytes: vm.Available,
-		FreeBytes:      vm.Free,
-		UsedPercent:    vm.UsedPercent,
-		BuffersBytes:   vm.Buffers,
-		CachedBytes:    vm.Cached,
-		SharedBytes:    vm.Shared,
-		SlabBytes:      vm.Slab,
+		TotalBytes:           vm.Total,
+		UsedBytes:            vm.Used,
+		AvailableBytes:       vm.Available,
+		KernelAvailableBytes: vm.Available,
+		FreeBytes:            vm.Free,
+		UsedPercent:          vm.UsedPercent,
+		BuffersBytes:         vm.Buffers,
+		CachedBytes:          vm.Cached,
+		SharedBytes:          vm.Shared,
+		SlabBytes:            vm.Slab,
+		SlabReclaimableBytes: vm.Sreclaimable,
 		// A property of the host, not of the swap reading, so it is reported
 		// whether or not the counters below could be read.
 		PageSizeBytes: uint64(os.Getpagesize()),
@@ -205,6 +214,16 @@ func (c *MemoryCollector) Collect() error {
 			"memory: swap paging counters unavailable; reporting occupancy only",
 			"path", vmstatPath)
 	}
+
+	arc, err := readARCStats(arcstatsPath)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		// A host without ZFS has no file and says nothing; a file that
+		// does not parse is no reading, never a failed collect.
+		debugOnce(c.logger, "memory:arcstats",
+			"memory: ZFS ARC stats unreadable; ARC not counted as available",
+			"path", arcstatsPath, "error", err)
+	}
+	applyARC(info, arc)
 
 	info.DIMMs = c.dimmsWithoutTemperatures()
 	info.TempSensorDetected = applyDIMMTemperatures(info.DIMMs, c.logger)
@@ -250,6 +269,99 @@ func readSwapCounters(path string) (in, out uint64, ok bool) {
 		return 0, 0, false
 	}
 	return in, out, true
+}
+
+// arcStats is the part of an arcstats reading the memory figures need.
+type arcStats struct {
+	sizeBytes uint64 // size: the ARC's current footprint
+	minBytes  uint64 // c_min: the floor the ARC will not shrink below
+}
+
+// readARCStats reads the ARC's size and floor from an OpenZFS arcstats kstat
+// file: a kstat header line, a "name type data" line, then one counter per
+// line. A missing file returns an error wrapping fs.ErrNotExist; a file
+// without a parsable size and c_min returns another error. Either way the
+// reading is nil.
+func readARCStats(path string) (*arcStats, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+
+	var arc arcStats
+	var haveSize, haveMin bool
+	scanner := bufio.NewScanner(bytes.NewReader(data))
+	for scanner.Scan() {
+		fields := strings.Fields(scanner.Text())
+		if len(fields) != 3 {
+			continue
+		}
+		var dst *uint64
+		switch fields[0] {
+		case "size":
+			dst, haveSize = &arc.sizeBytes, true
+		case "c_min":
+			dst, haveMin = &arc.minBytes, true
+		default:
+			continue
+		}
+		v, err := strconv.ParseUint(fields[2], 10, 64)
+		if err != nil {
+			return nil, fmt.Errorf("arcstats %s: %w", fields[0], err)
+		}
+		*dst = v
+	}
+	if err := scanner.Err(); err != nil {
+		return nil, err
+	}
+	if !haveSize || !haveMin {
+		return nil, errors.New("arcstats: size or c_min missing")
+	}
+	return &arc, nil
+}
+
+// applyARC counts the reclaimable ARC as available memory. info carries the
+// kernel's view (AvailableBytes is MemAvailable); arc is nil on a host
+// without a readable ARC, which leaves info unchanged and its ARC fields nil.
+//
+// The ARC is in neither the page cache nor MemAvailable, so its reclaimable
+// part is added once. Only the ARC above c_min is counted: ZFS will not
+// shrink below its floor, so the floor stays used.
+func applyARC(info *types.MemoryInfo, arc *arcStats) {
+	if arc == nil {
+		return
+	}
+	size, floor := arc.sizeBytes, arc.minBytes
+	var reclaimable uint64
+	if size > floor {
+		reclaimable = size - floor
+	}
+	info.ARCBytes = &size
+	info.ARCMinBytes = &floor
+	info.ARCReclaimableBytes = &reclaimable
+
+	available := info.KernelAvailableBytes + reclaimable
+	if available > info.TotalBytes || available < info.KernelAvailableBytes {
+		available = info.TotalBytes
+	}
+	info.AvailableBytes = available
+	info.UsedBytes = info.TotalBytes - available
+	info.UsedPercent = 0
+	if info.TotalBytes > 0 {
+		info.UsedPercent = float64(info.UsedBytes) / float64(info.TotalBytes) * 100
+	}
+}
+
+// debugOnce logs msg at debug level the first time key is seen, sharing
+// warnOnce's record of conditions already reported.
+func debugOnce(logger *slog.Logger, key, msg string, args ...any) {
+	if logger == nil {
+		logger = slog.Default()
+	}
+	if _, loaded := warnedConditions.LoadOrStore(key, struct{}{}); loaded {
+		return
+	}
+	logger.Debug(msg, args...)
 }
 
 // collectDIMMs reads DIMM information from the SMBIOS binary table, and from
