@@ -1257,7 +1257,7 @@ rate(sysmon_swap_out_pages_total[5m]) * sysmon_memory_page_size_bytes
 ```
 
 `sysmon_memory_used_bytes` and `sysmon_memory_used_percent` count the ZFS ARC
-above its floor as available on a ZFS host. Four memory gauges sit beside them:
+above its floor as available on a ZFS host. These memory gauges sit beside them:
 
 | Series | Value | Exported |
 |---|---|---|
@@ -1265,6 +1265,16 @@ above its floor as available on a ZFS host. Four memory gauges sit beside them:
 | `sysmon_memory_arc_bytes` | the ZFS ARC's size, in bytes | only on a host with an ARC |
 | `sysmon_memory_arc_min_bytes` | the ARC's floor, `c_min`, in bytes | only on a host with an ARC |
 | `sysmon_memory_arc_reclaimable_bytes` | `max(size - c_min, 0)`, the part counted as available | only on a host with an ARC |
+| `sysmon_memory_applications_bytes` | total less free, reclaimable slab, page cache and the ARC; includes `Shmem` | with a memory reading |
+| `sysmon_memory_page_cache_bytes` | droppable page cache and buffers, `Cached - SReclaimable - Shmem + Buffers` | with a memory reading |
+| `sysmon_memory_slab_reclaimable_bytes` | `SReclaimable` | with a memory reading |
+| `sysmon_memory_free_bytes` | `MemFree` | with a memory reading |
+
+The last four, with `sysmon_memory_arc_bytes` on a ZFS host, are total RAM in
+five segments that sum to `sysmon_memory_total_bytes`: the bar the memory page
+draws, from one formula (`types.MemoryInfo.ComputeBreakdown`). The history
+catalog charts them stacked, in bytes, as `memory_applications`, `memory_arc`,
+`memory_page_cache`, `memory_slab_reclaimable` and `memory_free`.
 
 A host without ZFS exports no `sysmon_memory_arc_*` series at all, rather than
 zeros that would read as an empty cache; an ARC at its floor exports

@@ -178,6 +178,16 @@ The three ARC fields are **absent** — not in the JSON at all, `undefined` or
 `arc_reclaimable_bytes: 0` is an ARC at or below its floor, which frees
 nothing.
 
+`breakdown` (`MemoryBreakdown`) is total RAM as the five segments the memory
+page draws as one bar, each byte counted once, summing to `total_bytes`:
+`applications_bytes` (what is left, including `Shmem`), `arc_bytes` (the whole
+ZFS ARC; absent without one, so no segment rather than a zero one),
+`page_cache_bytes` (`cached_bytes - slab_reclaimable_bytes - shared_bytes +
+buffers_bytes`), `slab_reclaimable_bytes` and `free_bytes`. A segment that
+counters read moments apart would make negative is zero. It comes from
+`MemoryInfo.ComputeBreakdown`, the one formula; `breakdown` is absent from a
+node built before it existed.
+
 Swap **occupancy** — how much swap holds pages: `swap_total_bytes`,
 `swap_used_bytes`, `swap_free_bytes`, `swap_percent`.
 
@@ -211,7 +221,10 @@ known, so those counters can be read in bytes. It exports
 `kernel_available_bytes` as `sysmon_memory_kernel_available_bytes` when
 non-zero, and the ARC fields as `sysmon_memory_arc_bytes`,
 `sysmon_memory_arc_min_bytes` and `sysmon_memory_arc_reclaimable_bytes` only
-when present.
+when present. The breakdown's segments are the gauges
+`sysmon_memory_applications_bytes`, `sysmon_memory_page_cache_bytes`,
+`sysmon_memory_slab_reclaimable_bytes` and `sysmon_memory_free_bytes`, with
+`sysmon_memory_arc_bytes` as the ARC's.
 
 Hardware: `dimms` (array of `DIMMInfo`), `temp_sensor_detected`.
 
