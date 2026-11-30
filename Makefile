@@ -406,7 +406,7 @@ check-ci-pipeline:
 # so it runs on the host and needs no Docker.
 .PHONY: check-ci-pipeline integration-test-ci-pipeline
 integration-test-ci-pipeline:
-	python3 -I scripts/check-ci-pipeline-test.py
+	python3 -I -B scripts/check-ci-pipeline-test.py
 
 ## E2E tests
 

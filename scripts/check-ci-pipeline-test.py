@@ -13,6 +13,8 @@ import sys
 import tempfile
 import unittest
 
+# Loading the checker as a module must not leave a __pycache__ in scripts/.
+sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 SPEC = importlib.util.spec_from_file_location(
