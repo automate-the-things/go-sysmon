@@ -11,6 +11,7 @@ import type {
   HistoryPoint,
   HistoryUnit,
 } from "$lib/types";
+import { formatBytes } from "$lib/format";
 
 // Relative to the page, like every API URL: see EVENTS_URL in transport.ts.
 const CATALOG_URL = "api/history/metrics";
@@ -215,6 +216,8 @@ export function formatValue(value: number, unit: HistoryUnit): string {
       return `${value.toFixed(1)}°C`;
     case "watts":
       return `${value.toFixed(1)} W`;
+    case "bytes":
+      return formatBytes(value);
     case "bytes_per_second":
       return formatRate(value);
     default:
@@ -232,6 +235,7 @@ export function unitLabel(unit: HistoryUnit): string {
 
 const UNIT_LABELS: Record<HistoryUnit, string> = {
   percent: "percent",
+  bytes: "bytes",
   bytes_per_second: "bytes per second",
   celsius: "degrees Celsius",
   watts: "watts",

@@ -186,6 +186,21 @@ func Write(m Sink, snap *types.Snapshot) {
 			"ZFS ARC above its floor, counted as available memory.",
 			float64(*reclaimable))
 	}
+	// Total RAM as the memory page draws it, from the one formula. With
+	// sysmon_memory_arc_bytes on a ZFS host these sum to the total. Omitted
+	// without a reading, as an unread total would export a host of all zeros.
+	if snap.Memory.TotalBytes > 0 {
+		b := snap.Memory.ComputeBreakdown()
+		m.Gauge("sysmon_memory_applications_bytes",
+			"Memory held by applications: total less free, reclaimable slab, page cache and the ZFS ARC. Includes Shmem.",
+			float64(b.ApplicationsBytes))
+		m.Gauge("sysmon_memory_page_cache_bytes",
+			"Droppable page cache and buffers: Cached - SReclaimable - Shmem + Buffers.",
+			float64(b.PageCacheBytes))
+		m.Gauge("sysmon_memory_slab_reclaimable_bytes", "Reclaimable kernel slab (SReclaimable).",
+			float64(b.SlabReclaimableBytes))
+		m.Gauge("sysmon_memory_free_bytes", "Unused physical memory (MemFree).", float64(b.FreeBytes))
+	}
 	// The kernel's page size, which turns the paging counters below into
 	// bytes: it is 4 KiB on x86 but 16 or 64 KiB on some arm64 kernels, so no
 	// constant in a query could. Omitted when unknown -- a reading from a peer

@@ -523,6 +523,13 @@ export const SCHEMA: Readonly<Record<string, TypeSchema>> = {
     { key: "load5", type: { kind: "number" } },
     { key: "load15", type: { kind: "number" } },
   ],
+  MemoryBreakdown: [
+    { key: "applications_bytes", type: { kind: "number" } },
+    { key: "arc_bytes", optional: true, type: { kind: "number", nullable: true } },
+    { key: "page_cache_bytes", type: { kind: "number" } },
+    { key: "slab_reclaimable_bytes", type: { kind: "number" } },
+    { key: "free_bytes", type: { kind: "number" } },
+  ],
   MemoryInfo: [
     { key: "total_bytes", type: { kind: "number" } },
     { key: "used_bytes", type: { kind: "number" } },
@@ -538,6 +545,7 @@ export const SCHEMA: Readonly<Record<string, TypeSchema>> = {
     { key: "arc_bytes", optional: true, type: { kind: "number", nullable: true } },
     { key: "arc_min_bytes", optional: true, type: { kind: "number", nullable: true } },
     { key: "arc_reclaimable_bytes", optional: true, type: { kind: "number", nullable: true } },
+    { key: "breakdown", optional: true, type: { kind: "object", ref: "MemoryBreakdown", nullable: true } },
     { key: "swap_total_bytes", type: { kind: "number" } },
     { key: "swap_used_bytes", type: { kind: "number" } },
     { key: "swap_free_bytes", type: { kind: "number" } },

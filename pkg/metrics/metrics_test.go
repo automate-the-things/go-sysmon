@@ -619,6 +619,34 @@ func TestWrite_ARCGaugesOnlyWithAnARC(t *testing.T) {
 	}
 }
 
+// The segment gauges are the breakdown the memory page draws, and on a ZFS
+// host they and the ARC gauge sum to the total.
+func TestWrite_MemorySegmentGauges(t *testing.T) {
+	arc := uint64(20 << 30)
+	out := render(&types.Snapshot{Memory: types.MemoryInfo{
+		TotalBytes: 64 << 30, FreeBytes: 8 << 30,
+		CachedBytes: 6 << 30, SlabReclaimableBytes: 1 << 30,
+		SharedBytes: 1 << 30, BuffersBytes: 1 << 30,
+		ARCBytes: &arc,
+	}})
+	for _, want := range []string{
+		"# TYPE sysmon_memory_applications_bytes gauge\n",
+		"sysmon_memory_applications_bytes 3.221225472e+10\n",
+		"sysmon_memory_page_cache_bytes 5.36870912e+09\n",
+		"sysmon_memory_slab_reclaimable_bytes 1.073741824e+09\n",
+		"sysmon_memory_free_bytes 8.589934592e+09\n",
+		"sysmon_memory_arc_bytes 2.147483648e+10\n",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("exposition is missing %q\n---\n%s", want, out)
+		}
+	}
+
+	if unread := render(&types.Snapshot{}); strings.Contains(unread, "sysmon_memory_applications_bytes") {
+		t.Errorf("a snapshot without a memory reading exported segments:\n%s", unread)
+	}
+}
+
 // TestWrite_EverySeriesIsUnique writes a two-socket host with two of every
 // device and checks no two samples share a metric name and label set. Two that
 // did would be one series with two values at one time: a scrape keeps an

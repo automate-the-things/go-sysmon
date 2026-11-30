@@ -279,3 +279,25 @@ func TestMemoryCollect_PageCacheIsNotCountedTwice(t *testing.T) {
 		t.Errorf("kernel available + reclaimable ARC + used = %d, want total %d", sum, info.TotalBytes)
 	}
 }
+
+// The reading carries its breakdown, from the one formula, so the dashboard
+// draws the bar without computing it again.
+func TestMemoryCollect_CarriesTheBreakdown(t *testing.T) {
+	withZFSMeminfo(t)
+	withARCStatsPath(t, arcFixture("arcstats"))
+
+	c := NewMemoryCollector(quietLogger())
+	if err := c.Collect(); err != nil {
+		t.Fatalf("Collect() error = %v", err)
+	}
+	info := c.Info()
+	if info.Breakdown == nil {
+		t.Fatal("Breakdown is nil after a reading")
+	}
+	if want := info.ComputeBreakdown(); !reflect.DeepEqual(*info.Breakdown, want) {
+		t.Errorf("Breakdown: got %+v, want ComputeBreakdown's %+v", *info.Breakdown, want)
+	}
+	if info.Breakdown.ARCBytes == nil || *info.Breakdown.ARCBytes != *info.ARCBytes {
+		t.Errorf("ARC segment: got %v, want the ARC %d", info.Breakdown.ARCBytes, *info.ARCBytes)
+	}
+}

@@ -900,6 +900,7 @@ type HistoryUnit string
 // History units, one per axis the dashboard knows how to draw.
 const (
 	HistoryUnitPercent        HistoryUnit = "percent"
+	HistoryUnitBytes          HistoryUnit = "bytes"
 	HistoryUnitBytesPerSecond HistoryUnit = "bytes_per_second"
 	HistoryUnitCelsius        HistoryUnit = "celsius"
 	HistoryUnitWatts          HistoryUnit = "watts"
@@ -1413,6 +1414,10 @@ type MemoryInfo struct {
 	ARCBytes            *uint64 `json:"arc_bytes,omitempty"`
 	ARCMinBytes         *uint64 `json:"arc_min_bytes,omitempty"`
 	ARCReclaimableBytes *uint64 `json:"arc_reclaimable_bytes,omitempty"`
+	// Breakdown is total RAM split into the segments the memory page draws,
+	// from ComputeBreakdown. The collector sets it on every reading; it is
+	// nil, and absent from the JSON, from a node built before it existed.
+	Breakdown *MemoryBreakdown `json:"breakdown,omitempty"`
 	// Swap occupancy: how much swap currently holds pages.
 	SwapTotalBytes uint64  `json:"swap_total_bytes"`
 	SwapUsedBytes  uint64  `json:"swap_used_bytes"`
@@ -1447,6 +1452,57 @@ type MemoryInfo struct {
 	// Hardware info
 	DIMMs              []DIMMInfo `json:"dimms"`
 	TempSensorDetected bool       `json:"temp_sensor_detected"`
+}
+
+// MemoryBreakdown is total RAM as five segments, each byte counted once, that
+// sum to MemoryInfo.TotalBytes. It is what the memory page's bar draws and
+// what the sysmon_memory_*_bytes segment gauges export, so every view agrees.
+type MemoryBreakdown struct {
+	// ApplicationsBytes is what is left: process memory, the non-reclaimable
+	// slab, and Shmem, which lives in the page cache but cannot be dropped.
+	ApplicationsBytes uint64 `json:"applications_bytes"`
+	// ARCBytes is the whole ZFS ARC, its floor included. Nil, and absent from
+	// the JSON, on a host without one: no segment, not a zero segment.
+	ARCBytes *uint64 `json:"arc_bytes,omitempty"`
+	// PageCacheBytes is the droppable page cache and buffers:
+	// Cached - SReclaimable - Shmem + Buffers.
+	PageCacheBytes uint64 `json:"page_cache_bytes"`
+	// SlabReclaimableBytes is meminfo's SReclaimable.
+	SlabReclaimableBytes uint64 `json:"slab_reclaimable_bytes"`
+	// FreeBytes is meminfo's MemFree.
+	FreeBytes uint64 `json:"free_bytes"`
+}
+
+// ComputeBreakdown splits total RAM into its segments. It is the one formula
+// for them.
+//
+// The counters behind it are read at slightly different moments, so a
+// segment can come out negative or the parts can exceed the whole. Each
+// segment is clamped at zero and capped at what is left of total, in the
+// order free, reclaimable slab, page cache, ARC; applications take the rest.
+// The segments therefore always sum to TotalBytes.
+func (m MemoryInfo) ComputeBreakdown() MemoryBreakdown {
+	left := m.TotalBytes
+	take := func(v uint64) uint64 {
+		v = min(v, left)
+		left -= v
+		return v
+	}
+
+	var b MemoryBreakdown
+	b.FreeBytes = take(m.FreeBytes)
+	b.SlabReclaimableBytes = take(m.SlabReclaimableBytes)
+	var pageCache uint64
+	if dropped := m.SlabReclaimableBytes + m.SharedBytes; m.CachedBytes+m.BuffersBytes > dropped {
+		pageCache = m.CachedBytes + m.BuffersBytes - dropped
+	}
+	b.PageCacheBytes = take(pageCache)
+	if m.ARCBytes != nil {
+		arc := take(*m.ARCBytes)
+		b.ARCBytes = &arc
+	}
+	b.ApplicationsBytes = left
+	return b
 }
 
 // DIMMInfo describes a physical memory module.
