@@ -1,6 +1,6 @@
 # Running in a container
 
-> **Status: REFERENCE** · Last verified: 2026-10-09
+> **Status: REFERENCE** · Last verified: 2026-11-30
 > As-built description of running go-sysmon in a container.
 
 ```bash
@@ -42,16 +42,21 @@ docker run -d --name sysmon \
   -v /sys:/sys:ro \
   -v /sys/fs/cgroup:/sys/fs/cgroup:ro \
   -v /etc/os-release:/etc/os-release:ro \
-  ghcr.io/jeremyhahn/go-sysmon:latest \
-  serve --addr :8080
+  -e SYSMON_SERVER_ADDR=:8080 \
+  ghcr.io/jeremyhahn/go-sysmon:latest
 ```
+
+`SYSMON_SERVER_ADDR=:8080` is already the image's default; it is spelled out
+here because it is the setting to change. The image's command is plain `serve`,
+which reads the address from that variable, as does the
+[healthcheck](#healthcheck).
 
 Add `-v /var/run/docker.sock:/var/run/docker.sock:ro` for image inventory, and
 `--privileged` for SMART — both are explained below. There is no flag for the
 socket: mounting it is the decision, and sysmon uses it when it can open it.
 
-**`--network=host` means `--addr` alone decides the port**, so there is no `-p`
-mapping and `--addr :8080` binds 8080 on the real host. If something already
+**`--network=host` means the listen address alone decides the port**, so there
+is no `-p` mapping and `SYSMON_SERVER_ADDR=:8080` binds 8080 on the real host. If something already
 holds that port the container exits immediately:
 
 ```
@@ -62,7 +67,7 @@ With `-d` you will not see that. The container is simply gone, and `docker run`
 only printed the pull progress and a container ID. **When a detached container
 does not come up, `docker logs sysmon` has the answer** — every startup failure
 is written there before the process exits. Pick another port with
-`--addr :9090` and nothing else changes.
+`-e SYSMON_SERVER_ADDR=:9090` and nothing else changes.
 
 If your shell is zsh with `CORRECT_ALL` enabled it will offer to "fix" the bind
 mounts (`/sys:/sys:ro` → `/sys/sys:ro`). Answer `n`, or prefix the command with
@@ -149,10 +154,41 @@ container arrangement above does not pretend to.
 ## Ports
 
 `network_mode: host` means the container binds the host's network directly, so
-there is no port mapping — `--addr` decides the port and a `ports:` block would
-do nothing. If something already holds 8080 the container fails to start with
-`bind: address already in use`; change the `command:` rather than adding a
-mapping.
+there is no port mapping — `SYSMON_SERVER_ADDR` decides the port and a `ports:`
+block would do nothing. If something already holds 8080 the container fails to
+start with `bind: address already in use`; change `SYSMON_SERVER_ADDR` under
+`environment:` rather than adding a mapping.
+
+## Healthcheck
+
+The image's `HEALTHCHECK`, and the compose file's, run
+`sysmon-server healthcheck`. It requests `/readyz` — readiness, not liveness: it
+fails while the collector is stalled or the server is draining, not only when
+the process is gone ([API reference](api.md#get-readyz)) — and exits 0
+only on a `200`. Anything else exits non-zero with one line naming the URL and
+the reason. Each probe gives up after 3 seconds (`--timeout`).
+
+It finds the address exactly as `serve` does: `--addr` (and `--tls-cert`,
+`--tls-key`, `--config`) on its own command line, then the `SYSMON_SERVER_*`
+environment, then the config file, then the default `:8080`. A wildcard or
+empty host (`:8080`, `0.0.0.0:…`, `[::]:…`) is probed on loopback
+(`127.0.0.1` or `::1`). With `server.tls_cert` and `server.tls_key` set it
+probes over https without verifying the certificate: the question is whether
+this host's server answers, not who it is.
+
+To move the address, change it where both commands read it:
+
+- the environment: `-e SYSMON_SERVER_ADDR=:9090`, or `environment:` in compose;
+- the config file: `server.addr` in a mounted `/etc/go-sysmon/sysmon.yaml`;
+- or, if you must pass `--addr` to `serve`, pass the same `--addr` to the probe
+  by overriding the healthcheck:
+  `--health-cmd '/usr/local/bin/sysmon-server healthcheck --addr :9090'`
+  (`test:` in compose).
+
+**An `--addr` given only to `serve` is not seen by the probe.** The healthcheck
+is a separate process, and under `--pid=host` it cannot read `serve`'s command
+line; it probes the address from the environment or the file, finds nothing
+there, and the container reports `unhealthy` while serving normally.
 
 ## The image
 
@@ -181,7 +217,9 @@ spec:
   containers:
     - name: sysmon
       image: ghcr.io/jeremyhahn/go-sysmon:latest
-      args: ["serve", "--addr", ":8080"]
+      args: ["serve"]
+      env:
+        - { name: SYSMON_SERVER_ADDR, value: ":8080" }
       securityContext:
         privileged: true     # only if you want SMART; see above
       volumeMounts:
@@ -257,9 +295,10 @@ CI, the release build and `make scan-image` all do this.
 ## Security
 
 The dashboard has no authentication, and
-`network_mode: host` means it is bound wherever `--addr` says on the real host.
-It publishes hostnames, the full process list, disk serial numbers and network
-configuration. Bind it to a private interface (`--addr 10.0.0.5:8080`) or put
+`network_mode: host` means it is bound wherever `SYSMON_SERVER_ADDR` says on
+the real host. It publishes hostnames, the full process list, disk serial numbers and network
+configuration. Bind it to a private interface
+(`SYSMON_SERVER_ADDR=10.0.0.5:8080`) or put
 an authenticating proxy in front of it.
 
 Every response carries a strict Content-Security-Policy, `nosniff` and the
