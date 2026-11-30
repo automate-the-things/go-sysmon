@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
-	"fmt"
 	"io/fs"
 	"log/slog"
 	"os"
@@ -277,10 +276,28 @@ type arcStats struct {
 	minBytes  uint64 // c_min: the floor the ARC will not shrink below
 }
 
+// ARCStatsMalformedError reports an arcstats file that exists but does not
+// yield both size and c_min: a field is missing (Err is nil) or its value does
+// not parse (Err says why). The collector then reports no ARC reading.
+type ARCStatsMalformedError struct {
+	Path  string
+	Field string
+	Err   error
+}
+
+func (e *ARCStatsMalformedError) Error() string {
+	if e.Err == nil {
+		return "arcstats " + e.Path + ": " + e.Field + " missing"
+	}
+	return "arcstats " + e.Path + ": " + e.Field + ": " + e.Err.Error()
+}
+
+func (e *ARCStatsMalformedError) Unwrap() error { return e.Err }
+
 // readARCStats reads the ARC's size and floor from an OpenZFS arcstats kstat
 // file: a kstat header line, a "name type data" line, then one counter per
 // line. A missing file returns an error wrapping fs.ErrNotExist; a file
-// without a parsable size and c_min returns another error. Either way the
+// without a parsable size and c_min returns an *ARCStatsMalformedError. Either way the
 // reading is nil.
 func readARCStats(path string) (*arcStats, error) {
 	data, err := os.ReadFile(path)
@@ -307,7 +324,7 @@ func readARCStats(path string) (*arcStats, error) {
 		}
 		v, err := strconv.ParseUint(fields[2], 10, 64)
 		if err != nil {
-			return nil, fmt.Errorf("arcstats %s: %w", fields[0], err)
+			return nil, &ARCStatsMalformedError{Path: path, Field: fields[0], Err: err}
 		}
 		*dst = v
 	}
@@ -315,7 +332,7 @@ func readARCStats(path string) (*arcStats, error) {
 		return nil, err
 	}
 	if !haveSize || !haveMin {
-		return nil, errors.New("arcstats: size or c_min missing")
+		return nil, &ARCStatsMalformedError{Path: path, Field: "size or c_min"}
 	}
 	return &arc, nil
 }
