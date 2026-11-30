@@ -50,7 +50,11 @@ services:
       # keeps working without it.
       - /var/run/docker.sock:/var/run/docker.sock:ro
 
-    command: ["serve", "--addr", ":8080", "--interval", "1000"]
+    # The listen address comes from the environment, which the healthcheck
+    # reads too; an --addr here would move serve and leave the probe behind.
+    environment:
+      SYSMON_SERVER_ADDR: ":8080"
+    command: ["serve", "--interval", "1000"]
 
     # Uncomment for SMART/NVMe health, disk temperatures and DIMM detail.
     #
@@ -63,7 +67,7 @@ services:
     # /readyz rather than /healthz: unhealthy should mean the collector has
     # stalled or the server is draining, not only that the process is gone.
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/readyz"]
+      test: ["CMD", "/usr/local/bin/sysmon-server", "healthcheck"]
       interval: 30s
       timeout: 5s
       start_period: 10s

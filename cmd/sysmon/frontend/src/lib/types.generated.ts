@@ -51,6 +51,7 @@ export type DriveSlotSource =
  */
 export type HistoryUnit =
   | "percent"
+  | "bytes"
   | "bytes_per_second"
   | "celsius"
   | "watts"
@@ -1401,6 +1402,33 @@ export interface LoadAverage {
   load15: number;
 }
 
+/**
+ * MemoryBreakdown is total RAM as five segments, each byte counted once, that
+ * sum to MemoryInfo.TotalBytes. It is what the memory page's bar draws and
+ * what the sysmon_memory_*_bytes segment gauges export, so every view agrees.
+ */
+export interface MemoryBreakdown {
+  /**
+   * ApplicationsBytes is what is left: process memory, the non-reclaimable
+   * slab, and Shmem, which lives in the page cache but cannot be dropped.
+   */
+  applications_bytes: number;
+  /**
+   * ARCBytes is the whole ZFS ARC, its floor included. Nil, and absent from
+   * the JSON, on a host without one: no segment, not a zero segment.
+   */
+  arc_bytes?: number | null;
+  /**
+   * PageCacheBytes is the droppable page cache and buffers:
+   * Cached - SReclaimable - Shmem + Buffers.
+   */
+  page_cache_bytes: number;
+  /** SlabReclaimableBytes is meminfo's SReclaimable. */
+  slab_reclaimable_bytes: number;
+  /** FreeBytes is meminfo's MemFree. */
+  free_bytes: number;
+}
+
 /** MemoryInfo contains detailed memory information. */
 export interface MemoryInfo {
   /** Physical RAM */
@@ -1409,11 +1437,47 @@ export interface MemoryInfo {
   available_bytes: number;
   free_bytes: number;
   used_percent: number;
-  /** Buffers/Cache (Linux) */
+  /**
+   * KernelAvailableBytes is the kernel's own MemAvailable estimate, as read.
+   * On most hosts it equals AvailableBytes. On a ZFS host AvailableBytes
+   * also counts the reclaimable ARC (below), which the kernel's estimate
+   * cannot see; this field keeps the kernel's figure for whoever needs it.
+   */
+  kernel_available_bytes: number;
+  /**
+   * Buffers/Cache (Linux). CachedBytes is meminfo's Cached plus
+   * SReclaimable (gopsutil folds the reclaimable slab in), and it includes
+   * Shmem (SharedBytes), which lives in the page cache but cannot be
+   * dropped. The droppable page cache is therefore
+   * CachedBytes - SlabReclaimableBytes - SharedBytes + BuffersBytes.
+   */
   buffers_bytes: number;
   cached_bytes: number;
   shared_bytes: number;
   slab_bytes: number;
+  slab_reclaimable_bytes: number;
+  /**
+   * ZFS ARC, from /proc/spl/kstat/zfs/arcstats. The ARC is ZFS's own cache:
+   * it shrinks under memory pressure like the page cache does, but the
+   * kernel counts it as used, not as cache, so MemAvailable leaves it out.
+   * ARCReclaimableBytes is what the ARC can give back: its size above its
+   * floor c_min, max(size - c_min, 0); the floor stays counted as used.
+   * AvailableBytes is KernelAvailableBytes plus ARCReclaimableBytes, and
+   * UsedBytes and UsedPercent follow from it.
+   *
+   * All three are nil, and absent from the JSON, on a host without ZFS or
+   * whose arcstats could not be read. Zero is a reading: an ARC at or below
+   * its floor reclaims nothing.
+   */
+  arc_bytes?: number | null;
+  arc_min_bytes?: number | null;
+  arc_reclaimable_bytes?: number | null;
+  /**
+   * Breakdown is total RAM split into the segments the memory page draws,
+   * from ComputeBreakdown. The collector sets it on every reading; it is
+   * nil, and absent from the JSON, from a node built before it existed.
+   */
+  breakdown?: MemoryBreakdown | null;
   /** Swap occupancy: how much swap currently holds pages. */
   swap_total_bytes: number;
   swap_used_bytes: number;

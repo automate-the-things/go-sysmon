@@ -39,6 +39,7 @@ verb that starts one.
 | `images` | Container image inventory (queries the runtime API) | `--sort`, `--filter`, `--unused`, `--limit` |
 | `doctor` | What this build can do on this machine, and fixes | |
 | `serve` | HTTP server and dashboard | `--addr`, `--interval`, `--tls-cert`, `--tls-key`, `--trusted-proxies`, `--config` |
+| `healthcheck` | Probe `/readyz` where `serve` listens; exit 0 only on a 200 | `--addr`, `--tls-cert`, `--tls-key`, `--config`, `--timeout` |
 | `version` | Version, commit, build date | |
 
 `--index` is an `int`, default `-1` (show all), 0-based.

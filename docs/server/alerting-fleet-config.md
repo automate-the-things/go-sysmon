@@ -429,6 +429,12 @@ bell trains people to ignore it:
 - **`iface_util`** is skipped where the link speed is unknown (virtual and
   bridged interfaces report 0); a percentage of an unknown capacity is noise.
 - **`container_memory_high`** needs the container to have a memory limit.
+- **`memory_high`** reads `memory.used_percent`, which on a ZFS host counts
+  the ARC above its floor (`c_min`) as available: ZFS gives that back under
+  pressure, so a host whose only "used" memory is reclaimable ARC is not short
+  of memory and does not fire. The floor itself stays counted as used. The
+  kernel's own figure is `memory.kernel_available_bytes` (see
+  [MemoryInfo](../types/reference.md#memoryinfo)).
   Without one the percentage is a share of the whole host and says nothing
   about the container approaching a wall.
 - **GPU utilisation is deliberately not a rule.** A GPU at 100% is the card
@@ -936,7 +942,9 @@ fleet:
   `memory_total_bytes`). It is computed only when `memory_total_bytes` is
   known; `memory_reported` says whether it was. Available memory is what can be
   had without swapping, so a node with memory headroom can take the work
-  without paging.
+  without paging. On a ZFS host that includes the ARC above its floor, by
+  intent: ZFS hands it back when the work arrives, so it is headroom, and a
+  ZFS node is not reported full because its cache is.
 
 Both are clamped at zero. A node past its target has no room, not negative room
 that would cancel another node's room in a fleet sum.
@@ -1247,6 +1255,30 @@ the host's own page size (omitted when unknown), for bytes:
 ```
 rate(sysmon_swap_out_pages_total[5m]) * sysmon_memory_page_size_bytes
 ```
+
+`sysmon_memory_used_bytes` and `sysmon_memory_used_percent` count the ZFS ARC
+above its floor as available on a ZFS host. These memory gauges sit beside them:
+
+| Series | Value | Exported |
+|---|---|---|
+| `sysmon_memory_kernel_available_bytes` | the kernel's `MemAvailable`, in bytes, without the ARC | when non-zero |
+| `sysmon_memory_arc_bytes` | the ZFS ARC's size, in bytes | only on a host with an ARC |
+| `sysmon_memory_arc_min_bytes` | the ARC's floor, `c_min`, in bytes | only on a host with an ARC |
+| `sysmon_memory_arc_reclaimable_bytes` | `max(size - c_min, 0)`, the part counted as available | only on a host with an ARC |
+| `sysmon_memory_applications_bytes` | total less free, reclaimable slab, page cache and the ARC; includes `Shmem` | with a memory reading |
+| `sysmon_memory_page_cache_bytes` | droppable page cache and buffers, `Cached - SReclaimable - Shmem + Buffers` | with a memory reading |
+| `sysmon_memory_slab_reclaimable_bytes` | `SReclaimable` | with a memory reading |
+| `sysmon_memory_free_bytes` | `MemFree` | with a memory reading |
+
+The last four, with `sysmon_memory_arc_bytes` on a ZFS host, are total RAM in
+five segments that sum to `sysmon_memory_total_bytes`: the bar the memory page
+draws, from one formula (`types.MemoryInfo.ComputeBreakdown`). The history
+catalog charts them stacked, in bytes, as `memory_applications`, `memory_arc`,
+`memory_page_cache`, `memory_slab_reclaimable` and `memory_free`.
+
+A host without ZFS exports no `sysmon_memory_arc_*` series at all, rather than
+zeros that would read as an empty cache; an ARC at its floor exports
+`sysmon_memory_arc_reclaimable_bytes 0`.
 
 ### Drive health by serial, and NVMe write volume
 

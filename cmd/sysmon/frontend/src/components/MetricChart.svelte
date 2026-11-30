@@ -43,6 +43,8 @@
     showXAxis?: boolean;
     smooth?: boolean;
     areaStyle?: boolean;
+    /** Stack the series, live and historical, for parts of a whole. */
+    stacked?: boolean;
   }
 
   let {
@@ -53,6 +55,7 @@
     showXAxis = false,
     smooth = true,
     areaStyle = true,
+    stacked = false,
   }: Props = $props();
 
   const keys = $derived(metrics.filter((m): m is string => m != null && m !== ""));
@@ -180,7 +183,7 @@
 </script>
 
 {#if !historical}
-  <TimeSeriesChart {series} {height} {showXAxis} {smooth} {areaStyle} />
+  <TimeSeriesChart {series} {height} {showXAxis} {smooth} {areaStyle} {stacked} />
 {:else if !drawable}
   <div
     class="flex items-center justify-center text-xs text-base-content/60 text-center px-4"
@@ -222,6 +225,7 @@
     startMs={window.startMs}
     endMs={window.endMs}
     {height}
+    {stacked}
   />
 {:else}
   <!-- An empty range is a real answer: the node may not have been running, or

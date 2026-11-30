@@ -90,6 +90,14 @@ var catalog = []Metric{
 	{Key: "cpu", Name: "sysmon_cpu_usage_percent", Label: "CPU", Unit: types.HistoryUnitPercent},
 	{Key: "load1", Name: "sysmon_load1", Label: "Load (1m)", Unit: types.HistoryUnitCount},
 	{Key: "memory", Name: "sysmon_memory_used_percent", Label: "Memory", Unit: types.HistoryUnitPercent},
+	// Total RAM as the memory page's bar draws it: five segments, each byte
+	// counted once, from types.MemoryInfo.ComputeBreakdown. Stacked, they are
+	// total RAM. The ARC has a series only on a host with one.
+	{Key: "memory_applications", Name: "sysmon_memory_applications_bytes", Label: "Applications", Unit: types.HistoryUnitBytes},
+	{Key: "memory_arc", Name: "sysmon_memory_arc_bytes", Label: "ZFS ARC", Unit: types.HistoryUnitBytes},
+	{Key: "memory_page_cache", Name: "sysmon_memory_page_cache_bytes", Label: "Page cache and buffers", Unit: types.HistoryUnitBytes},
+	{Key: "memory_slab_reclaimable", Name: "sysmon_memory_slab_reclaimable_bytes", Label: "Reclaimable slab", Unit: types.HistoryUnitBytes},
+	{Key: "memory_free", Name: "sysmon_memory_free_bytes", Label: "Free", Unit: types.HistoryUnitBytes},
 	{Key: "swap", Name: "sysmon_swap_used_percent", Label: "Swap", Unit: types.HistoryUnitPercent},
 	// Paging, next to occupancy: resident swap says how much is parked there,
 	// and these say how hard the machine is moving it. The kernel counts

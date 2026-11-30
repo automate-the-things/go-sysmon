@@ -52,6 +52,16 @@ is unaffected — and they are omitted entirely by a node that does not state it
 build, which is what a binary built without the release `-ldflags` does. An
 absent commit means the node said nothing, never that it agrees with yours.
 
+`memory.available_bytes`, `memory.used_bytes` and `memory.used_percent` count
+the ZFS ARC above its floor as available on a host that has one; the kernel's
+own `MemAvailable` is `memory.kernel_available_bytes`. The ARC fields
+`memory.arc_bytes`, `memory.arc_min_bytes` and `memory.arc_reclaimable_bytes`
+are additive and omitted entirely on a host without ZFS. `memory.breakdown` is
+total RAM as five segments that sum to `memory.total_bytes`
+(`applications_bytes`, `arc_bytes` only with an ARC, `page_cache_bytes`,
+`slab_reclaimable_bytes`, `free_bytes`); it is additive and absent from an
+older node — see [MemoryInfo](../types/reference.md#memoryinfo).
+
 `node_name` is the name this node writes its history under — the Prometheus
 `instance` label, which is its `fleet.local_name` or, unset, its hostname. An
 aggregator compares it with the name it holds for the node and reports the
@@ -173,6 +183,9 @@ instead of `/api/snapshot` (#76).
   a scheduler needs to place work (#239). `cpu_count` is logical cores and
   `load_1`/`load_5`/`load_15` the raw load averages. `memory_total_bytes` and
   `memory_available_bytes` are RAM and the part available without swapping.
+  On a ZFS host the available part includes the ARC above its floor, which
+  ZFS gives back under pressure (the node's `memory.available_bytes`; see
+  [MemoryInfo](../types/reference.md#memoryinfo)).
   `cpu_count` or `memory_total_bytes` of 0 is unknown, and so are the loads
   beside a `cpu_count` of 0.
 - `disk_free_bytes` and `disk_total_bytes` are the filesystem holding the
@@ -389,7 +402,9 @@ Otherwise `503 Service Unavailable` with a one-line reason, for example
 `not ready: latest snapshot is 42s old, more than the 15s allowed`,
 `not ready: server is draining`, or the monitor's own error before the first
 snapshot. The container image's `HEALTHCHECK` and `docker-compose.yml` probe
-this route.
+this route through `sysmon-server healthcheck`, which finds the address the
+way `serve` does and exits 0 only on a `200`; see
+[the container healthcheck](container.md#healthcheck).
 
 Both probes are plain text with `Cache-Control: no-store`, answer `HEAD`, and
 sit beside the other routes on the server's handler, so an application that
@@ -534,8 +549,11 @@ hide the date picker or report a failure.
 `key` is not the metric name. Several keys share a metric and differ only by a
 label matcher — `psi_cpu` and `psi_memory` are both `sysmon_psi_full_avg10`.
 
-`unit` is one of `percent`, `bytes_per_second`, `celsius`, `watts` or
-`count`. A counter is always drawn in `bytes_per_second`, as a rate.
+`unit` is one of `percent`, `bytes`, `bytes_per_second`, `celsius`, `watts`
+or `count`. A counter is always drawn in `bytes_per_second`, as a rate. The
+memory segments (`memory_applications`, `memory_arc`, `memory_page_cache`,
+`memory_slab_reclaimable`, `memory_free`) are in `bytes`; stacked, they are
+total RAM.
 
 ### Counters
 
@@ -666,6 +684,12 @@ Answers one metric over one date range, for one node.
 | `end`     | Unix milliseconds. Defaults to now. |
 | `step`    | Milliseconds. Defaults to a resolution chosen for the window. |
 
+A millisecond value is refused, not converted, when its nanoseconds do not fit a
+64-bit integer: `start`, `end` and `step` may each be at most 9223372036854
+either side of zero — a timestamp between the years 1677 and 2262, a step of
+about 292 years. `end` may also be no earlier than -9215596036854, 90 days after
+the earliest such instant, because a counter is read from before its range.
+
 ```json
 {
   "enabled": true,
@@ -708,7 +732,7 @@ Status codes:
 | Code | Meaning |
 |------|---------|
 | 200  | Answered. An empty `series` is a real answer: the node has no data for that window. |
-| 400  | Unknown metric, a node this dashboard does not serve, or a window it will not serve — an end at or before the start, more than 90 days, a step needing over 11,000 points (counted inclusively: a sample at the start, at every step, and at the end), or, for a counter, a range plus rate window longer than 90 days. |
+| 400  | Unknown metric, a node this dashboard does not serve, or a window it will not serve — a `start`, `end` or `step` that is not an integer or is out of range, an end at or before the start, more than 90 days, a step needing over 11,000 points (counted inclusively: a sample at the start, at every step, and at the end), or, for a counter, a range plus rate window longer than 90 days. |
 | 502  | Prometheus could not be reached, or refused the query. The dashboard reached go-sysmon; go-sysmon did not reach Prometheus. The detail is in the server log, not the response. |
 
 ## Origins

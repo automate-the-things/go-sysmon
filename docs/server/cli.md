@@ -1,9 +1,10 @@
 # Server — CLI
 
-> **Status: NORMATIVE** · Scope: `sysmon serve` · Last verified: 2026-10-09
+> **Status: NORMATIVE** · Scope: `sysmon serve`, `sysmon healthcheck` · Last verified: 2026-11-30
 > Conflicts with this document are defects. Fix them here first.
 
-The server has one verb, `serve`. The other verbs and the global flags are in
+The server has two verbs: `serve`, and `healthcheck`, which probes a running
+`serve`. The other verbs and the global flags are in
 [cli/cli.md](../cli/cli.md); the server-only configuration keys are in
 [engineering.md](engineering.md#configuration).
 
@@ -62,3 +63,30 @@ SYSMON_SERVER_ADDR=127.0.0.1:9090 sysmon serve
 
 Dynamic TLS (`GetConfigForClient`) is a Go-library option, not a flag; see
 [architecture.md](architecture.md#tls).
+
+## `sysmon healthcheck`
+
+Requests `/readyz` from the server this host's `serve` would run, once, and
+exits. Starts nothing and validates nothing beyond loading the configuration.
+No positional arguments. The container image's `HEALTHCHECK` runs it; see
+[container.md](container.md#healthcheck).
+
+| Flag | Type | Default | Required | Description |
+|---|---|---|---|---|
+| `--addr` | string | `:8080` | no | The listen address `serve` was given |
+| `--tls-cert` | string | *(none)* | no | The certificate `serve` was given; the probe uses https |
+| `--tls-key` | string | *(none)* | no | The key `serve` was given |
+| `--config` | string | `/etc/go-sysmon/sysmon.yaml` | no | YAML configuration; a missing file is not an error |
+| `--timeout` | duration | `3s` | no | Give up on the probe after this long |
+
+The address is resolved exactly as `serve` resolves it, through the same
+loader: flags, then `SYSMON_SERVER_*`, then the file, then defaults. An empty
+or wildcard host (`:8080`, `0.0.0.0:…`, `[::]:…`) is probed on `127.0.0.1` or
+`::1`. With a certificate and key configured the probe uses https and does not
+verify the certificate.
+
+### Exit status
+
+`0` when `/readyz` answers `200`. `1` otherwise — not ready (`503`), refused,
+timed out, or a configuration that does not load — with one line on stderr:
+`Error: healthcheck <url>: <reason>`.

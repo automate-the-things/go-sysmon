@@ -15,7 +15,13 @@ import snapshot from "./snapshot.json" with { type: "json" };
  * undefined.
  */
 import templates from "./entry-templates.json" with { type: "json" };
-import type { Alert, DriveSlots, NetworkInfo, StackDetection } from "../../src/lib/types";
+import type {
+  Alert,
+  DriveSlots,
+  MemoryInfo,
+  NetworkInfo,
+  StackDetection,
+} from "../../src/lib/types";
 import { TAB_IDS, type TabLabel } from "./tabs";
 
 /**
@@ -105,8 +111,9 @@ export interface MockOptions {
    * package. Given for a two-socket host, whose packages both have a Core 0.
    */
   coreTemps?: Snapshot["sensors"]["core_temps"];
-  /** Overrides fields of the memory block, for the Memory tab's swap states. */
-  memory?: Partial<Snapshot["memory"]>;
+  /** Overrides fields of the memory block, for the Memory tab's swap states
+   * and for the optional fields the fixture lacks (the ARC, the breakdown). */
+  memory?: Partial<Snapshot["memory"]> & Partial<MemoryInfo>;
   /** The node's hypervisor detection, for the Virtualization tab. Same default. */
   hypervisor?: StackDetection;
   /**

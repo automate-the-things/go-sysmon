@@ -148,7 +148,45 @@ takes two readings half a second apart so its usage is measured, and prints
 
 Physical RAM fields: `total_bytes`, `used_bytes`, `available_bytes`, `free_bytes`, `used_percent`.
 
-Linux kernel fields: `buffers_bytes`, `cached_bytes`, `shared_bytes`, `slab_bytes`.
+`available_bytes` is memory that can be had without swapping: the kernel's
+`MemAvailable`, plus, on a ZFS host, the reclaimable ARC (below).
+`used_bytes` is `total_bytes - available_bytes`, and `used_percent` is
+`used_bytes` as a percentage of `total_bytes`, so on a ZFS host both count the
+reclaimable ARC as free. `kernel_available_bytes` is the kernel's
+`MemAvailable` as read, in bytes; it equals `available_bytes` on every host
+without an ARC.
+
+Linux kernel fields, in bytes: `buffers_bytes`, `cached_bytes`, `shared_bytes`,
+`slab_bytes`, `slab_reclaimable_bytes`. `cached_bytes` is `/proc/meminfo`'s
+`Cached` plus `SReclaimable`; `slab_reclaimable_bytes` is `SReclaimable` on its
+own; `shared_bytes` is `Shmem`, which lives in the page cache (and so inside
+`cached_bytes`) but cannot be dropped. The droppable page cache is therefore
+`cached_bytes - slab_reclaimable_bytes - shared_bytes + buffers_bytes`, and no
+byte is in it twice.
+
+ZFS ARC fields, in bytes, read from `/proc/spl/kstat/zfs/arcstats`:
+`arc_bytes` (the ARC's `size`), `arc_min_bytes` (its floor, `c_min`) and
+`arc_reclaimable_bytes`, which is `max(arc_bytes - arc_min_bytes, 0)`: what
+the ARC gives back under memory pressure. The kernel counts the ARC as used,
+not as cache, so `MemAvailable` leaves it out; it is added to
+`available_bytes` once. The floor stays used, because ZFS does not shrink the
+ARC below it.
+
+The three ARC fields are **absent** — not in the JSON at all, `undefined` or
+`null` to a TypeScript client — on a host without ZFS, and on one whose
+`arcstats` could not be parsed. Zero is a reading, not an absence:
+`arc_reclaimable_bytes: 0` is an ARC at or below its floor, which frees
+nothing.
+
+`breakdown` (`MemoryBreakdown`) is total RAM as the five segments the memory
+page draws as one bar, each byte counted once, summing to `total_bytes`:
+`applications_bytes` (what is left, including `Shmem`), `arc_bytes` (the whole
+ZFS ARC; absent without one, so no segment rather than a zero one),
+`page_cache_bytes` (`cached_bytes - slab_reclaimable_bytes - shared_bytes +
+buffers_bytes`), `slab_reclaimable_bytes` and `free_bytes`. A segment that
+counters read moments apart would make negative is zero. It comes from
+`MemoryInfo.ComputeBreakdown`, the one formula; `breakdown` is absent from a
+node built before it existed.
 
 Swap **occupancy** — how much swap holds pages: `swap_total_bytes`,
 `swap_used_bytes`, `swap_free_bytes`, `swap_percent`.
@@ -179,7 +217,14 @@ everywhere.
 `swap_counters_available` is true — see
 [the Prometheus section](../server/alerting-fleet-config.md#prometheus). It
 exports `page_size_bytes` as the gauge `sysmon_memory_page_size_bytes`, when
-known, so those counters can be read in bytes.
+known, so those counters can be read in bytes. It exports
+`kernel_available_bytes` as `sysmon_memory_kernel_available_bytes` when
+non-zero, and the ARC fields as `sysmon_memory_arc_bytes`,
+`sysmon_memory_arc_min_bytes` and `sysmon_memory_arc_reclaimable_bytes` only
+when present. The breakdown's segments are the gauges
+`sysmon_memory_applications_bytes`, `sysmon_memory_page_cache_bytes`,
+`sysmon_memory_slab_reclaimable_bytes` and `sysmon_memory_free_bytes`, with
+`sysmon_memory_arc_bytes` as the ARC's.
 
 Hardware: `dimms` (array of `DIMMInfo`), `temp_sensor_detected`.
 

@@ -576,6 +576,77 @@ func TestWrite_PageSizeOmittedWhenUnknown(t *testing.T) {
 	}
 }
 
+// TestWrite_ARCGaugesOnlyWithAnARC: a ZFS host exports its ARC, its floor and
+// the part counted as available, and the kernel's own MemAvailable beside
+// them. A host without ZFS exports no ARC series at all, rather than zeros
+// that would read as an empty cache.
+func TestWrite_ARCGaugesOnlyWithAnARC(t *testing.T) {
+	size, floor, reclaimable := uint64(10<<30), uint64(1<<30), uint64(9<<30)
+	zfs := render(&types.Snapshot{Memory: types.MemoryInfo{
+		TotalBytes: 16 << 30, KernelAvailableBytes: 2 << 30,
+		ARCBytes: &size, ARCMinBytes: &floor, ARCReclaimableBytes: &reclaimable,
+	}})
+	for _, want := range []string{
+		"# TYPE sysmon_memory_kernel_available_bytes gauge\n",
+		"sysmon_memory_kernel_available_bytes 2.147483648e+09\n",
+		"# TYPE sysmon_memory_arc_bytes gauge\n",
+		"sysmon_memory_arc_bytes 1.073741824e+10\n",
+		"sysmon_memory_arc_min_bytes 1.073741824e+09\n",
+		"sysmon_memory_arc_reclaimable_bytes 9.663676416e+09\n",
+	} {
+		if !strings.Contains(zfs, want) {
+			t.Errorf("exposition is missing %q\n---\n%s", want, zfs)
+		}
+	}
+
+	plain := render(&types.Snapshot{Memory: types.MemoryInfo{
+		TotalBytes: 16 << 30, KernelAvailableBytes: 2 << 30,
+	}})
+	if strings.Contains(plain, "sysmon_memory_arc_") {
+		t.Errorf("a host without an ARC exported ARC series:\n%s", plain)
+	}
+	if !strings.Contains(plain, "sysmon_memory_kernel_available_bytes 2.147483648e+09\n") {
+		t.Errorf("the kernel's MemAvailable is exported on every host:\n%s", plain)
+	}
+
+	// Zero is a reading: an ARC at its floor reclaims nothing, and says so.
+	var zero uint64
+	atFloor := render(&types.Snapshot{Memory: types.MemoryInfo{
+		ARCBytes: &floor, ARCMinBytes: &floor, ARCReclaimableBytes: &zero,
+	}})
+	if !strings.Contains(atFloor, "sysmon_memory_arc_reclaimable_bytes 0\n") {
+		t.Errorf("a zero reclaimable ARC was not exported:\n%s", atFloor)
+	}
+}
+
+// The segment gauges are the breakdown the memory page draws, and on a ZFS
+// host they and the ARC gauge sum to the total.
+func TestWrite_MemorySegmentGauges(t *testing.T) {
+	arc := uint64(20 << 30)
+	out := render(&types.Snapshot{Memory: types.MemoryInfo{
+		TotalBytes: 64 << 30, FreeBytes: 8 << 30,
+		CachedBytes: 6 << 30, SlabReclaimableBytes: 1 << 30,
+		SharedBytes: 1 << 30, BuffersBytes: 1 << 30,
+		ARCBytes: &arc,
+	}})
+	for _, want := range []string{
+		"# TYPE sysmon_memory_applications_bytes gauge\n",
+		"sysmon_memory_applications_bytes 3.221225472e+10\n",
+		"sysmon_memory_page_cache_bytes 5.36870912e+09\n",
+		"sysmon_memory_slab_reclaimable_bytes 1.073741824e+09\n",
+		"sysmon_memory_free_bytes 8.589934592e+09\n",
+		"sysmon_memory_arc_bytes 2.147483648e+10\n",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("exposition is missing %q\n---\n%s", want, out)
+		}
+	}
+
+	if unread := render(&types.Snapshot{}); strings.Contains(unread, "sysmon_memory_applications_bytes") {
+		t.Errorf("a snapshot without a memory reading exported segments:\n%s", unread)
+	}
+}
+
 // TestWrite_EverySeriesIsUnique writes a two-socket host with two of every
 // device and checks no two samples share a metric name and label set. Two that
 // did would be one series with two values at one time: a scrape keeps an

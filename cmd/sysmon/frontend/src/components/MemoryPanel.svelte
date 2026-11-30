@@ -12,6 +12,7 @@
     usageColor,
   } from "$lib/format";
   import { monitor } from "$stores/monitor.svelte";
+  import type { MemoryBreakdown } from "$lib/types";
 
 
   // Every heading below says which window it is drawing. With a range
@@ -41,6 +42,64 @@
         }
       : null
   );
+
+  // Total RAM as one bar. The segments come from the server's breakdown
+  // (types.MemoryInfo.ComputeBreakdown), the same formula the exported gauges
+  // use, so the dashboard only places them and never computes them again.
+  // The ARC has a segment only where the host has one: absent is no segment,
+  // not a zero one.
+  interface Segment {
+    key: string;
+    metric: string;
+    label: string;
+    bytes: number;
+    color: string;
+    /** Given back under memory pressure, so drawn lighter than what is held. */
+    reclaimable: boolean;
+  }
+
+  function segmentsOf(b: MemoryBreakdown | null | undefined): Segment[] {
+    if (b == null) return [];
+    const out: Segment[] = [
+      { key: "applications", metric: "memory_applications", label: "Applications",
+        bytes: b.applications_bytes, color: "#f97316", reclaimable: false },
+    ];
+    if (b.arc_bytes != null) {
+      out.push({ key: "arc", metric: "memory_arc", label: "ZFS ARC",
+        bytes: b.arc_bytes, color: "#a78bfa", reclaimable: true });
+    }
+    out.push(
+      { key: "page_cache", metric: "memory_page_cache", label: "Page cache and buffers",
+        bytes: b.page_cache_bytes, color: "#38bdf8", reclaimable: true },
+      { key: "slab_reclaimable", metric: "memory_slab_reclaimable", label: "Reclaimable slab",
+        bytes: b.slab_reclaimable_bytes, color: "#2dd4bf", reclaimable: true },
+      { key: "free", metric: "memory_free", label: "Free",
+        bytes: b.free_bytes, color: "#64748b", reclaimable: false },
+    );
+    return out;
+  }
+
+  const segments = $derived(segmentsOf(mem?.breakdown));
+  // The segments sum to total RAM; dividing by their sum keeps the bar full
+  // even from a reading whose total was taken a moment apart.
+  const segmentTotal = $derived(segments.reduce((sum, s) => sum + s.bytes, 0));
+  const share = (bytes: number) => (segmentTotal > 0 ? (bytes / segmentTotal) * 100 : 0);
+
+  // The stacked chart: one series per segment, from the rolling breakdowns.
+  const breakdownHistory = $derived(monitor.memBreakdownHistory);
+  const segmentSeries = $derived(
+    segments.map((s) => ({
+      label: s.label,
+      color: s.color,
+      formatter: (v: number) => formatBytes(v),
+      data: breakdownHistory.map((b) => {
+        if (b == null) return null;
+        const v = segmentsOf(b).find((x) => x.key === s.key)?.bytes;
+        return v ?? null;
+      }),
+    }))
+  );
+  const segmentMetrics = $derived(segments.map((s) => s.metric));
 
   const totalDimmCapacity = $derived(
     mem?.dimms != null && mem.dimms.length > 0
@@ -108,6 +167,80 @@
         colorClass="text-base-content/70"
       />
     </div>
+
+    <!-- Total RAM as one bar, each byte counted once -->
+    {#if segments.length > 0}
+      <div class="card bg-base-200 shadow-sm {alertBorderClass(ramAlerts)}">
+        <div class="card-body p-4">
+          <div class="flex items-baseline justify-between mb-2">
+            <h3 class="card-title text-sm text-base-content/70">Total RAM</h3>
+            <span class="text-sm text-base-content/70">
+              <span
+                class="font-semibold {usageColor(mem.used_percent)}"
+                data-testid="memory-used-percent">{formatPercent(mem.used_percent)}</span>
+              used
+            </span>
+          </div>
+          <div
+            class="flex w-full h-4 rounded overflow-hidden bg-base-300"
+            data-testid="memory-bar"
+            role="img"
+            aria-label="Total RAM: {segments
+              .map((s) => `${s.label} ${formatBytes(s.bytes)}`)
+              .join(', ')}"
+          >
+            {#each segments as s (s.key)}
+              <div
+                data-segment={s.key}
+                data-reclaimable={s.reclaimable ? "true" : "false"}
+                style:width="{share(s.bytes)}%"
+                style:background-color={s.color}
+                style:opacity={s.reclaimable ? 0.6 : 1}
+                title="{s.label}: {formatBytes(s.bytes)}"
+              ></div>
+            {/each}
+          </div>
+          <ul
+            class="flex flex-wrap gap-x-4 gap-y-1 mt-2 text-xs text-base-content/70"
+            data-testid="memory-bar-legend"
+          >
+            {#each segments as s (s.key)}
+              <li class="flex items-center gap-1">
+                <span
+                  class="inline-block w-2.5 h-2.5 rounded-sm"
+                  style:background-color={s.color}
+                  style:opacity={s.reclaimable ? 0.6 : 1}
+                ></span>
+                {s.label}{s.reclaimable ? " (reclaimable)" : ""}:
+                {formatBytes(s.bytes)} ({formatPercent(share(s.bytes))})
+              </li>
+            {/each}
+          </ul>
+          <p class="text-xs text-base-content/60 mt-1">
+            The kernel gives back the reclaimable parts under memory pressure.
+            The used percent counts the ZFS ARC above its floor as available.
+            {#if mem.kernel_available_bytes > 0}
+              Kernel MemAvailable: {formatBytes(mem.kernel_available_bytes)}.
+            {/if}
+          </p>
+        </div>
+      </div>
+
+      <div class="card bg-base-200 shadow-sm">
+        <div class="card-body p-4">
+          <h3 class="card-title text-sm text-base-content/70 mb-2">
+            Memory Composition ({windowLabel})
+          </h3>
+          <MetricChart
+            metrics={segmentMetrics}
+            series={segmentSeries}
+            height="160px"
+            showXAxis
+            stacked
+          />
+        </div>
+      </div>
+    {/if}
 
     <!-- Buffers / cached / slab breakdown -->
     <div class="card bg-base-200 shadow-sm">
