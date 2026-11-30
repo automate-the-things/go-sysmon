@@ -39,7 +39,7 @@ type Collector interface {
 | `CPUCollector`     | gopsutil, sysfs | Per-core usage, model, topology, flags, frequency |
 | `GPUCollector`     | NVML, sysfs     | NVIDIA, Intel and AMD utilisation, memory, thermals |
 | `NPUCollector`     | sysfs, fdinfo   | Accelerators in the kernel accel class: residency, engine time, clocks |
-| `MemoryCollector`  | gopsutil, SMBIOS| RAM and swap usage, buffers, cache, per-DIMM hardware |
+| `MemoryCollector`  | gopsutil, SMBIOS, ZFS kstat | RAM and swap usage, buffers, cache, ZFS ARC, per-DIMM hardware |
 | `DiskCollector`    | gopsutil, SMART | Partitions, I/O counters, SMART and NVMe health   |
 | `NetworkCollector` | gopsutil, sysfs | Interface detail, traffic counters, rates         |
 | `ProcessCollector` | gopsutil        | Per-process CPU, memory and I/O                   |
@@ -47,6 +47,45 @@ type Collector interface {
 | `SensorCollector`  | sysfs, hwmon    | Core temperatures, voltages, fans, RAPL, PSI, zones |
 | `VirtCollector`    | cgroups, procfs | Containers and virtual machines                   |
 | `RuntimeCollector` | Docker API      | Image inventory (opt-in; see [virtualization](virtualization.md)) |
+
+## Available memory on a ZFS host
+
+The kernel's `MemAvailable` estimate counts the page cache as available,
+because the kernel can drop it. The ZFS ARC is a cache too, and gives memory
+back under pressure the same way, but it is ZFS's own allocation, not page
+cache: the kernel counts it as used, so on a ZFS host `MemAvailable`, and
+every "used" figure drawn from it, reads a busy cache as a host out of memory.
+
+`MemoryCollector` corrects for that. After gopsutil has read `/proc/meminfo`
+(`available_bytes` = `MemAvailable`, `used_bytes` = total − available), it
+reads `/proc/spl/kstat/zfs/arcstats` (`readARCStats`, `pkg/collector/memory.go`)
+and takes two counters from it: `size`, the ARC's footprint, and `c_min`, its
+floor. Then (`applyARC`):
+
+```
+arc_reclaimable_bytes = max(size - c_min, 0)
+available_bytes       = MemAvailable + arc_reclaimable_bytes   (capped at total)
+used_bytes            = total_bytes - available_bytes
+used_percent          = used_bytes / total_bytes * 100
+```
+
+The floor is conservative on purpose: ZFS does not shrink the ARC below
+`c_min`, so that part stays used even though it is cache. Nothing is counted
+twice. The ARC is in neither `Cached` nor `MemAvailable`, so its reclaimable
+part is added exactly once. The kernel's figure is kept as
+`kernel_available_bytes`. `slab_reclaimable_bytes` (`SReclaimable`, which
+gopsutil folds into `cached_bytes`) and `shared_bytes` (`Shmem`, inside
+`cached_bytes` but not droppable) are reported on their own, so the droppable
+page cache is `cached_bytes - slab_reclaimable_bytes - shared_bytes +
+buffers_bytes` with no byte in it twice. A test in
+`pkg/collector/memory_arc_test.go` pins that identity against a fixture
+meminfo.
+
+A host without the file (no ZFS module loaded) is unchanged and carries no
+ARC fields. A file that does not parse is treated the same, with one debug
+log line for the life of the process; it never fails the collect. The
+`memory_high` alert and the fleet's memory headroom both read the corrected
+figures, so neither treats a ZFS host's cache as pressure.
 
 ## Which devices are disks, and which absences are which
 
