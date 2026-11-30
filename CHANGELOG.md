@@ -9,6 +9,89 @@ Changes waiting for the next release are kept as fragments in `changelog.d/`,
 one file per change named `<issue>-<slug>.md`. Each release folds them into
 its own section.
 
+## [0.3.7-alpha] - 2026-11-30
+
+### Added
+
+- **`make check-devcontainer-base`**, part of `make lint`, fails when the
+  devcontainer is not built from the `Dockerfile`'s builder image, digest
+  included.
+
+- **`make check-runtime-uncached`**, part of `make lint`, fails when the
+  `Dockerfile`'s final stage is not named `runtime` or a workflow builds the
+  image without `no-cache-filters: runtime`.
+
+- **The memory page draws total RAM as one bar, with the ZFS ARC as its own
+  segment.** Applications, the ZFS ARC (only on a host with one), page cache
+  and buffers, reclaimable slab, and free, each byte counted once, under
+  `used_percent` as the headline; the reclaimable parts are drawn lighter,
+  and the kernel's `MemAvailable` is shown beside them. A Memory Composition
+  chart stacks the same segments in bytes, live and over a history range.
+  The segments come from one formula, carried as `memory.breakdown`, exported
+  as `sysmon_memory_applications_bytes`, `sysmon_memory_page_cache_bytes`,
+  `sysmon_memory_slab_reclaimable_bytes` and `sysmon_memory_free_bytes`
+  beside `sysmon_memory_arc_bytes`, and charted from the history keys
+  `memory_applications`, `memory_arc`, `memory_page_cache`,
+  `memory_slab_reclaimable` and `memory_free` in the new `bytes` unit (#105).
+
+### Changed
+
+- **The devcontainer's base image is pinned by digest.**
+  `build/docker/devcontainer/Dockerfile` named `golang:1.27.4-trixie` by tag
+  alone, so the integration suite ran on whatever that tag pointed at on the
+  day. It now carries the digest of the `Dockerfile`'s builder image (#83).
+
+### Fixed
+
+- **The container healthcheck probes the address the server listens on.** The
+  image's `HEALTHCHECK` and the compose file's requested
+  `http://127.0.0.1:8080/readyz` whatever the address, so a container moved to
+  another port, or serving HTTPS, was reported `unhealthy` while serving
+  normally. They now run the new `sysmon-server healthcheck`, which resolves
+  the listen address exactly as `serve` does (flags, `SYSMON_SERVER_*`, the
+  config file, defaults), probes a wildcard host on loopback and uses https
+  when a certificate is configured. The image's address moves from `CMD` to
+  `ENV SYSMON_SERVER_ADDR=:8080`, read by both, and the image no longer
+  installs curl. An `--addr` given only to `serve` is not seen by the probe;
+  set `SYSMON_SERVER_ADDR` or `server.addr` instead. `serve` now logs one
+  warning at start when the address it listens on is not the one the probe
+  would find, naming both (#104).
+
+- **A history request whose `start`, `end` or `step` is too large to convert is
+  refused.** A millisecond count whose nanoseconds do not fit a 64-bit integer
+  wrapped instead: a `step` of 288230376151712744 was served as a one-second
+  step, and a range past the year 2262 was asked of the database as one in
+  1677 and answered as the range requested. Each is now a 400 naming the
+  parameter, as is a range so early that what a counter reads before it would
+  wrap.
+
+- **The container image takes Debian's security fixes on every build.** The
+  runtime stage runs `apt-get upgrade`, but CI and the release build restored
+  that layer from the build cache, so a fix published after the layer was
+  first built never reached the image and the image scan failed on it. Every
+  build of the image now passes `no-cache-filters: runtime` (`--no-cache-filter
+  runtime` in `make scan-image`), which rebuilds that one stage and keeps the
+  cache for the rest.
+
+- **Concurrent history requests share one lookback fetch in every
+  interleaving.** A request that found the lookback cache empty and took the
+  fetch only after another request's fetch had finished asked the database a
+  second time for the answer already cached. It now reads the cache again once
+  it holds the fetch.
+
+- **A ZFS host's ARC above its floor counts as available memory.** The
+  kernel counts the ZFS ARC as used, so a ZFS host with a busy cache read as
+  nearly out of memory, and `memory_high` fired on it. On a host with
+  `/proc/spl/kstat/zfs/arcstats`, `available_bytes`, `used_bytes` and
+  `used_percent` now count `max(size - c_min, 0)` of the ARC as available;
+  the floor stays used. The kernel's own `MemAvailable` is reported unchanged
+  as `kernel_available_bytes` and `sysmon_memory_kernel_available_bytes`, and
+  the ARC as `arc_bytes`, `arc_min_bytes` and `arc_reclaimable_bytes`
+  (`sysmon_memory_arc_bytes`, `sysmon_memory_arc_min_bytes`,
+  `sysmon_memory_arc_reclaimable_bytes`), which are absent on a host without
+  ZFS. `slab_reclaimable_bytes` reports `SReclaimable` on its own. Fleet
+  memory headroom counts the reclaimable ARC too (#105).
+
 ## [0.3.6-alpha] - 2026-11-25
 
 ### Added
