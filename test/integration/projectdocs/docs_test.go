@@ -69,7 +69,11 @@ func readLines(t *testing.T, path string) []string {
 	if err != nil {
 		t.Fatalf("the project must carry %s: %v", path, err)
 	}
-	defer f.Close()
+	defer func() {
+		if err := f.Close(); err != nil {
+			t.Errorf("closing %s: %v", path, err)
+		}
+	}()
 	var lines []string
 	sc := bufio.NewScanner(f)
 	for sc.Scan() {
@@ -197,8 +201,10 @@ func TestEveryFeatureHasAFolder(t *testing.T) {
 			case strings.HasSuffix(p, "/") && !info.IsDir():
 				t.Errorf("SPEC.md feature %q Detail %q is not a folder", f.name, p)
 			case info.IsDir():
-				mds, _ := filepath.Glob(filepath.Join(root, p, "*.md"))
-				if len(mds) == 0 {
+				mds, err := filepath.Glob(filepath.Join(root, p, "*.md"))
+				if err != nil {
+					t.Errorf("SPEC.md feature %q folder %q: %v", f.name, p, err)
+				} else if len(mds) == 0 {
 					t.Errorf("SPEC.md feature %q folder %q holds no document", f.name, p)
 				}
 			}
