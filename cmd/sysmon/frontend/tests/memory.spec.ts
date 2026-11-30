@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { mockSnapshotFeed } from './fixtures/mock-sse';
 import { openTab } from './fixtures/tabs';
+import { historyBody } from './fixtures/history';
 
 /**
  * Served from the fixture snapshot, not from the host running the suite: what
@@ -169,6 +170,52 @@ test.describe('Memory Tab, total RAM bar', () => {
     await page.goto('/');
     await openTab(page, 'Memory');
     await expect(page.getByTestId('memory-used-percent')).toHaveText('43.8%');
+  });
+
+  test('with a range applied, the composition chart draws the segments in bytes', async ({ page }) => {
+    const segmentKeys = [
+      'memory_applications', 'memory_page_cache', 'memory_slab_reclaimable', 'memory_free',
+    ];
+    const asked: string[] = [];
+    await mockSnapshotFeed(page, { memory: plainMemory });
+    await page.route(/\/api\/history\/metrics$/, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          enabled: true,
+          metrics: [
+            { key: 'memory', label: 'Memory', unit: 'percent', split_by: '' },
+            ...segmentKeys.map((key) => ({ key, label: key, unit: 'bytes', split_by: '' })),
+            { key: 'memory_arc', label: 'ZFS ARC', unit: 'bytes', split_by: '' },
+          ],
+        }),
+      })
+    );
+    await page.route(/\/api\/history\?/, (route) => {
+      const params = new URL(route.request().url()).searchParams;
+      const metric = params.get('metric') ?? '';
+      asked.push(metric);
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(
+          historyBody(params, { unit: metric === 'memory' ? 'percent' : 'bytes', value: () => GiB })
+        ),
+      });
+    });
+    await page.goto('/');
+    await openTab(page, 'Memory');
+    await page.getByLabel('Date range').selectOption('1h');
+
+    const card = page.locator('.card').filter({ hasText: 'Memory Composition' });
+    await expect(card.getByRole('img', { name: 'History chart in bytes' })).toBeVisible();
+    await expect(card.getByRole('list', { name: 'Chart areas, stacked' })).toBeVisible();
+    // The percent chart keeps its own series beside it.
+    await expect(page.getByRole('img', { name: 'History chart in percent' })).toBeVisible();
+    // No ARC on this host, so its history is never asked for.
+    for (const key of segmentKeys) expect(asked).toContain(key);
+    expect(asked).not.toContain('memory_arc');
   });
 
   test('a node without a breakdown draws no bar', async ({ page }) => {

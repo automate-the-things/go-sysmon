@@ -25,6 +25,7 @@ import {
 import type {
   Alert,
   DiskInfo,
+  MemoryBreakdown,
   Fleet,
   NetworkInfo,
   PeerSnapshot,
@@ -181,6 +182,9 @@ class MonitorStore {
   cpuHistory = $state<(number | null)[][]>([]);
   cpuOverallHistory = $state<(number | null)[]>(makeHistory(null));
   memHistory = $state<number[]>(makeHistory(0));
+  /** Total RAM's segments per sample, for the stacked memory chart. Null is
+   * a sample without a breakdown (a node built before it existed). */
+  memBreakdownHistory = $state<(MemoryBreakdown | null)[]>(makeHistory(null));
   networkHistory = $state<NetworkHistory[]>([]);
   diskHistory = $state<DiskHistory[]>([]);
   loadHistory = $state<number[]>(makeHistory(0));
@@ -648,6 +652,7 @@ class MonitorStore {
     this.cpuHistory = [];
     this.cpuOverallHistory = makeHistory(null);
     this.memHistory = makeHistory(0);
+    this.memBreakdownHistory = makeHistory(null);
     this.networkHistory = [];
     this.diskHistory = [];
     this.loadHistory = makeHistory(0);
@@ -707,6 +712,10 @@ class MonitorStore {
 
     // Memory history
     this.memHistory = pushHistory(this.memHistory, snap.memory.used_percent);
+    this.memBreakdownHistory = pushHistory(
+      this.memBreakdownHistory,
+      snap.memory.breakdown ?? null
+    );
 
     // Load history
     this.loadHistory = pushHistory(this.loadHistory, snap.load_avg.load1);
