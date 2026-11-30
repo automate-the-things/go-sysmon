@@ -16,6 +16,7 @@ import (
 // only way the suite sees them.
 func TestMetricsWrite_ZFSARCGauges(t *testing.T) {
 	size, floor, reclaimable, zero := uint64(10<<30), uint64(1<<30), uint64(9<<30), uint64(0)
+	arc, arcReclaimable := uint64(20<<30), uint64(19<<30)
 	cases := []struct {
 		name    string
 		mem     types.MemoryInfo
@@ -54,6 +55,40 @@ func TestMetricsWrite_ZFSARCGauges(t *testing.T) {
 			want:    []string{"sysmon_memory_kernel_available_bytes 2.147483648e+09\n"},
 			notWant: "sysmon_memory_arc_",
 		},
+		{
+			name: "a ZFS host's total RAM in five segments",
+			mem: withBreakdown(types.MemoryInfo{
+				TotalBytes: 64 << 30, FreeBytes: 8 << 30, CachedBytes: 6 << 30,
+				SlabReclaimableBytes: 1 << 30, SharedBytes: 1 << 30, BuffersBytes: 1 << 30,
+				ARCBytes: &arc, ARCMinBytes: &floor, ARCReclaimableBytes: &arcReclaimable,
+			}),
+			want: []string{
+				"sysmon_memory_applications_bytes 3.221225472e+10\n",
+				"sysmon_memory_arc_bytes 2.147483648e+10\n",
+				"sysmon_memory_page_cache_bytes 5.36870912e+09\n",
+				"sysmon_memory_slab_reclaimable_bytes 1.073741824e+09\n",
+				"sysmon_memory_free_bytes 8.589934592e+09\n",
+			},
+		},
+		{
+			name: "a host without an ARC has four segments",
+			mem: withBreakdown(types.MemoryInfo{
+				TotalBytes: 16 << 30, FreeBytes: 4 << 30, CachedBytes: 5 << 30,
+				SlabReclaimableBytes: 1 << 30, SharedBytes: 1 << 29, BuffersBytes: 1 << 29,
+			}),
+			want: []string{
+				"sysmon_memory_applications_bytes 7.516192768e+09\n",
+				"sysmon_memory_page_cache_bytes 4.294967296e+09\n",
+				"sysmon_memory_slab_reclaimable_bytes 1.073741824e+09\n",
+				"sysmon_memory_free_bytes 4.294967296e+09\n",
+			},
+			notWant: "sysmon_memory_arc_",
+		},
+		{
+			name:    "an unread memory block exports no segments",
+			mem:     types.MemoryInfo{},
+			notWant: "sysmon_memory_applications_bytes",
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -70,4 +105,12 @@ func TestMetricsWrite_ZFSARCGauges(t *testing.T) {
 			}
 		})
 	}
+}
+
+// withBreakdown carries the breakdown as the collector sends it, so a row is
+// the reading a node would publish.
+func withBreakdown(m types.MemoryInfo) types.MemoryInfo {
+	b := m.ComputeBreakdown()
+	m.Breakdown = &b
+	return m
 }
