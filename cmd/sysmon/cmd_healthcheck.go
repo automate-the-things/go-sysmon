@@ -4,11 +4,12 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
-	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -64,18 +65,57 @@ func newHealthcheckCmd() *cobra.Command {
 func healthcheck(ctx context.Context, loader *config.Loader, timeout time.Duration) error {
 	cfg, _, err := loader.Load()
 	if err != nil {
-		return fmt.Errorf("healthcheck: %w", err)
+		return &HealthcheckError{Err: err}
 	}
 	useTLS := serveTLSConfig(cfg) != nil
 	target, err := probeURL(cfg.Server.Addr, useTLS)
 	if err != nil {
-		return fmt.Errorf("healthcheck: listen address %q: %w", cfg.Server.Addr, err)
+		return &HealthcheckError{Addr: cfg.Server.Addr, Err: err}
 	}
 	if err := probeReady(ctx, target, timeout); err != nil {
-		return fmt.Errorf("healthcheck %s: %w", target, err)
+		var he *HealthcheckError
+		if errors.As(err, &he) {
+			he.URL = target
+			return he
+		}
+		return &HealthcheckError{URL: target, Err: err}
 	}
 	return nil
 }
+
+// HealthcheckError is a probe that did not see a ready server. URL is the
+// address probed, empty when the configuration did not yield one; Addr is the
+// listen address that could not be turned into a URL; Status is the answer
+// when the server answered with something other than 200, else zero; Err is
+// the cause otherwise.
+type HealthcheckError struct {
+	URL    string
+	Addr   string
+	Status int
+	Err    error
+}
+
+func (e *HealthcheckError) Error() string {
+	var reason string
+	switch {
+	case e.Status != 0:
+		reason = "status " + strconv.Itoa(e.Status) + " " + http.StatusText(e.Status)
+	case e.Err != nil:
+		reason = e.Err.Error()
+	default:
+		reason = "not ready"
+	}
+	switch {
+	case e.URL != "":
+		return "healthcheck " + e.URL + ": " + reason
+	case e.Addr != "":
+		return "healthcheck: listen address " + strconv.Quote(e.Addr) + ": " + reason
+	default:
+		return "healthcheck: " + reason
+	}
+}
+
+func (e *HealthcheckError) Unwrap() error { return e.Err }
 
 // probeURL is the /readyz URL for a listen address. A listener bound to every
 // interface -- an empty host, 0.0.0.0, :: -- is reached on the loopback
@@ -135,7 +175,38 @@ func probeReady(ctx context.Context, target string, timeout time.Duration) error
 		return err
 	}
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("status %d %s", resp.StatusCode, http.StatusText(resp.StatusCode))
+		return &HealthcheckError{URL: target, Status: resp.StatusCode}
 	}
 	return nil
+}
+
+// warnIfProbeMisses logs one warning when the healthcheck, run with no flags of
+// its own as the image's HEALTHCHECK runs it, would probe somewhere other than
+// where serve listens. That happens when serve's own command line moved the
+// listener: the probe is a separate process and, under --pid=host, cannot read
+// serve's argv, so the container reports unhealthy while serving normally.
+// probePath is the config file the probe reads when given no --config.
+//
+// The comparison is of probe URLs, not address strings, so ":8080" and
+// "0.0.0.0:8080" agree, and a certificate given only on serve's command line
+// (an https listener probed over http) is caught as well.
+func warnIfProbeMisses(log *slog.Logger, served *config.Config, probePath string) {
+	probed, _, err := serveLoader(nil, probePath, serveFlagValues{}).Load()
+	if err != nil {
+		// The probe will report this itself, naming the file.
+		return
+	}
+	servedURL, err := probeURL(served.Server.Addr, serveTLSConfig(served) != nil)
+	if err != nil {
+		return
+	}
+	probedURL, err := probeURL(probed.Server.Addr, serveTLSConfig(probed) != nil)
+	if err == nil && probedURL == servedURL {
+		return
+	}
+	log.Warn("healthcheck: sysmon-server healthcheck will not find this listener; "+
+		"set SYSMON_SERVER_ADDR or server.addr in the config file instead of passing --addr to serve",
+		"listening", served.Server.Addr,
+		"probed", probed.Server.Addr,
+	)
 }
