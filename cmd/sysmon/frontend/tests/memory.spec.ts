@@ -94,3 +94,88 @@ test.describe('Memory Tab, swap counters not read', () => {
     await expect(paging).not.toContainText('0 B');
   });
 });
+
+// The bar is total RAM, drawn from the breakdown the server computes: the
+// dashboard carries no second formula, so it only places the segments.
+const GiB = 1024 ** 3;
+const plainBreakdown = {
+  applications_bytes: 7 * GiB,
+  page_cache_bytes: 4 * GiB,
+  slab_reclaimable_bytes: 1 * GiB,
+  free_bytes: 4 * GiB,
+};
+const plainMemory = {
+  total_bytes: 16 * GiB,
+  used_percent: 43.75,
+  breakdown: plainBreakdown,
+};
+
+async function segments(page: import('@playwright/test').Page) {
+  const bar = page.getByTestId('memory-bar');
+  await expect(bar).toBeVisible();
+  return bar.locator('[data-segment]').evaluateAll((els) =>
+    els.map((el) => ({
+      name: el.getAttribute('data-segment'),
+      share: Number((el as HTMLElement).style.width.replace('%', '')),
+    }))
+  );
+}
+
+test.describe('Memory Tab, total RAM bar', () => {
+  test('a host without an ARC draws four segments and no ARC', async ({ page }) => {
+    await mockSnapshotFeed(page, { memory: plainMemory });
+    await page.goto('/');
+    await openTab(page, 'Memory');
+
+    const got = await segments(page);
+    expect(got.map((s) => s.name)).toEqual([
+      'applications', 'page_cache', 'slab_reclaimable', 'free',
+    ]);
+    expect(got.map((s) => s.share)).toEqual([43.75, 25, 6.25, 25]);
+    await expect(page.getByTestId('memory-bar').locator('[data-segment="arc"]')).toHaveCount(0);
+    await expect(page.getByTestId('memory-bar-legend')).not.toContainText('ZFS ARC');
+  });
+
+  test('a ZFS host draws the ARC as its own reclaimable segment', async ({ page }) => {
+    await mockSnapshotFeed(page, {
+      memory: {
+        total_bytes: 64 * GiB,
+        used_percent: 50,
+        arc_bytes: 20 * GiB,
+        breakdown: {
+          applications_bytes: 30 * GiB,
+          arc_bytes: 20 * GiB,
+          page_cache_bytes: 5 * GiB,
+          slab_reclaimable_bytes: 1 * GiB,
+          free_bytes: 8 * GiB,
+        },
+      },
+    });
+    await page.goto('/');
+    await openTab(page, 'Memory');
+
+    const got = await segments(page);
+    expect(got.map((s) => s.name)).toEqual([
+      'applications', 'arc', 'page_cache', 'slab_reclaimable', 'free',
+    ]);
+    expect(got.reduce((a, s) => a + s.share, 0)).toBeCloseTo(100, 6);
+    const arc = page.getByTestId('memory-bar').locator('[data-segment="arc"]');
+    await expect(arc).toHaveAttribute('data-reclaimable', 'true');
+    await expect(page.getByTestId('memory-bar-legend')).toContainText('ZFS ARC');
+  });
+
+  test('the headline percent is used_percent', async ({ page }) => {
+    await mockSnapshotFeed(page, { memory: plainMemory });
+    await page.goto('/');
+    await openTab(page, 'Memory');
+    await expect(page.getByTestId('memory-used-percent')).toHaveText('43.8%');
+  });
+
+  test('a node without a breakdown draws no bar', async ({ page }) => {
+    await mockSnapshotFeed(page);
+    await page.goto('/');
+    await openTab(page, 'Memory');
+    await expect(page.getByText('RAM Usage')).toBeVisible();
+    await expect(page.getByTestId('memory-bar')).toHaveCount(0);
+  });
+});
