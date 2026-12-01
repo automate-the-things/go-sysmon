@@ -9,6 +9,8 @@ on:
     # The default types only: never `labeled` or `unlabeled`, which would
     # start a run per label change. `ci:full` counts when it is on the PR at
     # open; a full run on an open PR goes through workflow_dispatch.
+  merge_group:
+    types: [checks_requested]
   workflow_dispatch:
 
 # Two tiers (#267, handbook ci-standard.md §8, docs/testing/ci-tiers.md). The
@@ -18,7 +20,7 @@ on:
 # on a push to main, on workflow_dispatch, and on a PR labelled `ci:full`.
 # Each full-tier job and the gate repeat one test:
 #
-#   github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci:full')
+#   (github.event_name != 'pull_request' && github.event_name != 'merge_group') || contains(github.event.pull_request.labels.*.name, 'ci:full')
 #
 # The labels are read from the PR, never from github.event.label.name, which
 # only a `labeled` event carries.
@@ -120,7 +122,7 @@ jobs:
 
       - run: make lint
         env:
-          CONFLICT_SCAN_BASE: ${{ github.event.pull_request.base.sha }}
+          CONFLICT_SCAN_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
 
       # Its own step so a signing failure is named in the job list rather than
       # buried in lint output. On a push to main there is no pull_request
@@ -129,12 +131,12 @@ jobs:
       - name: Signed commits
         run: make check-signed
         env:
-          SIGNED_SCAN_BASE: ${{ github.event.pull_request.base.sha }}
+          SIGNED_SCAN_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
 
   security:
     name: Security Scan
     # Full tier.
-    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci:full')
+    if: (github.event_name != 'pull_request' && github.event_name != 'merge_group') || contains(github.event.pull_request.labels.*.name, 'ci:full')
     runs-on: ubuntu-latest
     # No `needs`: every job starts at once and CI Passed fails closed on any
     # of them (ci-template v1.14/v1.15, #237).
@@ -258,7 +260,7 @@ jobs:
   # Full tier, like every job whose `if:` is the tier test above.
   extensions:
     name: Desktop Extension Tests
-    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci:full')
+    if: (github.event_name != 'pull_request' && github.event_name != 'merge_group') || contains(github.event.pull_request.labels.*.name, 'ci:full')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -323,7 +325,7 @@ jobs:
 
   fips:
     name: FIPS
-    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci:full')
+    if: (github.event_name != 'pull_request' && github.event_name != 'merge_group') || contains(github.event.pull_request.labels.*.name, 'ci:full')
     runs-on: ubuntu-latest
     # No `needs`: every job starts at once and CI Passed fails closed on any
     # of them (ci-template v1.14/v1.15, #237).
@@ -353,7 +355,7 @@ jobs:
 
   integration:
     name: Integration Tests
-    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci:full')
+    if: (github.event_name != 'pull_request' && github.event_name != 'merge_group') || contains(github.event.pull_request.labels.*.name, 'ci:full')
     runs-on: ubuntu-latest
     # No `needs`: every job starts at once and CI Passed fails closed on any
     # of them (ci-template v1.14/v1.15, #237).
@@ -387,7 +389,7 @@ jobs:
 
   e2e:
     name: Browser Tests
-    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci:full')
+    if: (github.event_name != 'pull_request' && github.event_name != 'merge_group') || contains(github.event.pull_request.labels.*.name, 'ci:full')
     runs-on: ubuntu-latest
     # No `needs`: every job starts at once and CI Passed fails closed on any
     # of them (ci-template v1.14/v1.15, #237).
@@ -463,7 +465,7 @@ jobs:
   # already half-built.
   image:
     name: Container Image
-    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci:full')
+    if: (github.event_name != 'pull_request' && github.event_name != 'merge_group') || contains(github.event.pull_request.labels.*.name, 'ci:full')
     runs-on: ubuntu-latest
     # No `needs`: every job starts at once and CI Passed fails closed on any
     # of them (ci-template v1.14/v1.15, #237).
@@ -562,7 +564,7 @@ jobs:
       # quotes and invalidates the whole file before any job starts.
       - name: Verify every job succeeded
         env:
-          FULL_TIER: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci:full') }}
+          FULL_TIER: ${{ (github.event_name != 'pull_request' && github.event_name != 'merge_group') || contains(github.event.pull_request.labels.*.name, 'ci:full') }}
         run: |
           check() { case "$2" in
             success) echo "OK   $1";;
