@@ -408,6 +408,19 @@ check-ci-pipeline:
 integration-test-ci-pipeline:
 	python3 -I -B scripts/check-ci-pipeline-test.py
 
+# check-lockfile-registry fails, naming each package path, when a `resolved`
+# value in the frontend lockfile does not start with https://registry.npmjs.org/.
+# A lockfile written against a private registry installs only where that
+# registry is reachable, and CI cannot reach it (#125, #126).
+check-lockfile-registry:
+	@python3 -I -B scripts/check-lockfile-registry.py $(FRONTEND_DIR)/package-lock.json
+
+# integration-test-lockfile-registry proves the rule on fixtures: a good
+# lockfile passes, another host and plain http each fail naming the package.
+.PHONY: check-lockfile-registry integration-test-lockfile-registry
+integration-test-lockfile-registry:
+	python3 -I -B scripts/check-lockfile-registry-test.py
+
 ## E2E tests
 
 # test-e2e drives the real server in a headless browser. "playwright install"
@@ -490,7 +503,7 @@ uninstall-extension-cinnamon:
 # must be the pinned version (see GOLANGCI_LINT_VERSION), and `make tools`
 # installs it. check-generated keeps the dashboard's TypeScript in step with
 # pkg/types.
-lint: fmt-check vet lint-workflows check-conflicts check-cgo-clean check-generated check-build-tags check-release-builder check-devcontainer-base check-pins check-runtime-uncached check-nolint check-package-targets check-coverage-exceptions check-ts check-ci-pipeline \
+lint: fmt-check vet lint-workflows check-conflicts check-cgo-clean check-generated check-build-tags check-release-builder check-devcontainer-base check-pins check-runtime-uncached check-nolint check-package-targets check-coverage-exceptions check-ts check-ci-pipeline check-lockfile-registry \
 	$(addprefix lint-shape-,$(ALL_SHAPES))
 
 # golangci-lint in one shape. Its unused check is what finds code that only one
