@@ -11,7 +11,7 @@ for it.
 
 | Tier | Runs on | Jobs (check names) |
 |---|---|---|
-| PR | every `pull_request` event (`opened`, `synchronize`, `reopened`), and every full-tier run | Format, Vet & Lint · Unit Tests (race) · Build Binaries · Bundle Currency |
+| PR | every `pull_request` event (`opened`, `synchronize`, `reopened`), every `merge_group` run (the merge queue runs the PR tier only), and every full-tier run | Format, Vet & Lint · Unit Tests (race) · Build Binaries · Bundle Currency |
 | Full | a push to `main`; `workflow_dispatch`; a `pull_request` whose PR carries the `ci:full` label | PR tier, plus Security Scan · FIPS · Integration Tests · Browser Tests · Desktop Extension Tests · Container Image |
 
 **CI Passed** `needs` every job in both tiers and is the only required check. A

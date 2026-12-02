@@ -33,7 +33,8 @@ import re
 import subprocess
 import sys
 
-FULL_TIER = ("github.event_name != 'pull_request' || "
+FULL_TIER = ("(github.event_name != 'pull_request' && "
+             "github.event_name != 'merge_group') || "
              "contains(github.event.pull_request.labels.*.name, 'ci:full')")
 PR_TIER = ("lint", "test", "build", "bundle")
 GATE = "ci-passed"
