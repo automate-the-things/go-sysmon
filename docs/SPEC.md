@@ -47,7 +47,7 @@ It has no in-house module dependencies. Deployment into go-trusted-platform is p
 | ci-pipeline | in progress | Vet, lint, test and scan every shipped build-tag set, with tools at pinned versions. Split CI into a PR tier and a full tier. Run CI without the host Docker socket. | docs/testing/ |
 | release-pipeline | shipped | Assemble the changelog from fragments. Release when a merge to `main` that bumps `VERSION` goes green: CI tags the commit `v$VERSION` and publishes. A `v*` tag pushed by hand still releases. | docs/README.md |
 | release-signing | planned | Sign the release artifacts. | none |
-| project-docs | in progress | Carry this SPEC.md, an agreeing ROADMAP.md and a feature folder per feature. | none |
+| project-docs | shipped | Carry this SPEC.md, an agreeing ROADMAP.md and a feature folder per feature. | docs/README.md |
 
 ## Interfaces
 
