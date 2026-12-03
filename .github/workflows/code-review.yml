@@ -1,4 +1,4 @@
-# code-review-template: v5.14.8 -- the code review in Gitea or GitHub CI for a pull request
+# code-review-template: v5.14.9 -- the code review in Gitea or GitHub CI for a pull request
 # that carries `code-review` and `task:ready`, routed by its labels through
 # route-labels (labels.md §2). Codex on the `codex` runner reviews every such
 # PR; `agent:opencode` adds an advisory COMMENT review by the opencode job on
@@ -34,6 +34,15 @@
 #                             who may opt a PR in and approve it
 #   REVIEWED_PATHS            v5.14.7: paths never read as no-code
 #
+# v5.14.9 (2026-12-03, Tenant Agent order 22:31Z): AN ISSUE BRANCH IS IN
+# REVIEW SCOPE. sdlc.md names `issue/<n>-<slug>` as the branch of an issue's
+# work, but the scope admitted only `row/<n>-*`, `fix/<slug>`, `revert/<sha12>`
+# and the `main-fix` label, so green code PRs on issue branches got no review
+# and could not merge (go-sysmon #122, #127, #128, #129). FIX_BRANCH now also
+# takes `issue/<n>-<slug>` with its head in this repository, exactly like a
+# fix branch: a fork head on one is still refused. Dependabot branches
+# (`dependabot/...`) are not added; they stay behind the outside-author gate
+# as before. Its tests: testdata/code-review-v51217-tests.py (S1, G9, G10).
 # v5.14.8 (owner order and decisions of 12-02): v5.14.6 ON TOP OF v5.14.7.
 # v5.14.7 shipped first, so v5.14.6's change (the Codex default
 # gpt-6.2-sol and the review tier by rule, its entry below) lands under
@@ -1216,7 +1225,8 @@ env:
   # A SPEC row branch, as the Row check reads it; code is reviewed only there or under main-fix.
   ROW_BRANCH: '^row/[0-9]+-'
   # v5.12.17: a fix branch or a main-fix branch, reviewed like a row branch when its head is in this repository.
-  FIX_BRANCH: '^(fix/[A-Za-z0-9][A-Za-z0-9._-]*|revert/[0-9a-f]{12})$'
+  # v5.14.9: an issue branch (issue/<n>-<slug>, sdlc.md) too.
+  FIX_BRANCH: '^(fix/[A-Za-z0-9][A-Za-z0-9._-]*|issue/[0-9]+-[A-Za-z0-9][A-Za-z0-9._-]*|revert/[0-9a-f]{12})$'
   # Authors whose non-code PR is approved without a review: the owner and the factory Apps.
   TRUSTED_AUTHORS: '^(jeremyhahn|[A-Za-z0-9-]+-agent\[bot\])$'
   # A live PR (jq) whose no-code change needs no review: its head in this repository, its author trusted.
