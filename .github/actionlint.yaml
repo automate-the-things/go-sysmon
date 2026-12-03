@@ -1,14 +1,22 @@
-# Every workflow runs on GitHub-hosted runners. actionlint checks each
-# `runs-on:` label against its own list of hosted labels, and that list lags
-# GitHub's: actionlint v1.7.12 stops at ubuntu-24.04-arm. The labels below are
-# GitHub-hosted runners actionlint does not know yet, declared here so the lint
-# still fails on any other unknown label. They are the HOSTED_RUNNER_RELEASE
-# labels the Makefile pins (`make check-pins` checks each workflow's use of
-# them); remove an entry once actionlint lists it.
+# Every workflow runs on GitHub-hosted runners except code-review.yml. actionlint
+# checks each `runs-on:` label against its own list of hosted labels, and that
+# list lags GitHub's: actionlint v1.7.12 stops at ubuntu-24.04-arm. The first
+# label below is a GitHub-hosted runner actionlint does not know yet, declared
+# here so the lint still fails on any other unknown label. It is the
+# HOSTED_RUNNER_RELEASE label the Makefile pins (`make check-pins` checks each
+# workflow's use of it); remove it once actionlint lists it.
+#
+# codex and qwen are the self-hosted review runners code-review.yml (handbook
+# template v5.14.8) runs on, as in go-qrdb's actionlint.yaml.
 self-hosted-runner:
   labels:
     - ubuntu-26.04-arm
+    - codex
+    - qwen
 
-# No workflow reads a repository variable, so an empty list makes any `vars.*`
-# reference a lint failure rather than a silently empty value.
-config-variables: []
+# Only code-review.yml reads repository variables: CODEX_REVIEWER (the Codex
+# reviewer login) and OLLAMA_URL (the opencode review host). Any other `vars.*`
+# reference is a lint failure rather than a silently empty value.
+config-variables:
+  - CODEX_REVIEWER
+  - OLLAMA_URL
