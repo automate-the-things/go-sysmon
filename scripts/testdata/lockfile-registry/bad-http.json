@@ -1,0 +1,11 @@
+{
+  "name": "fixture",
+  "lockfileVersion": 3,
+  "packages": {
+    "": {"name": "fixture", "version": "1.0.0"},
+    "node_modules/a/node_modules/plain-http": {
+      "version": "3.0.0",
+      "resolved": "http://registry.npmjs.org/plain-http/-/plain-http-3.0.0.tgz"
+    }
+  }
+}
