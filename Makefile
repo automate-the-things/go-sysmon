@@ -394,6 +394,20 @@ check-coverage-exceptions:
 check-package-targets:
 	@./scripts/check-package-targets.sh
 
+# check-ci-pipeline fails when CI stops holding the SPEC row ci-pipeline: vet,
+# lint, test and scan in every shipped shape, the PR and full tiers, a pinned
+# scanner, no host Docker socket. See docs/testing/ci-tiers.md.
+check-ci-pipeline:
+	@python3 scripts/check-ci-pipeline.py .
+
+# integration-test-ci-pipeline proves the row: the checker's own tests (each
+# rule fails on a fixture that breaks it) and the checker over this
+# repository. It reads .github/, which the devcontainer's context leaves out,
+# so it runs on the host and needs no Docker.
+.PHONY: check-ci-pipeline integration-test-ci-pipeline
+integration-test-ci-pipeline:
+	python3 -I -B scripts/check-ci-pipeline-test.py
+
 ## E2E tests
 
 # test-e2e drives the real server in a headless browser. "playwright install"
@@ -485,7 +499,7 @@ uninstall-extension-cinnamon:
 # must be the pinned version (see GOLANGCI_LINT_VERSION), and `make tools`
 # installs it. check-generated keeps the dashboard's TypeScript in step with
 # pkg/types.
-lint: fmt-check vet lint-workflows check-conflicts check-cgo-clean check-generated check-build-tags check-release-builder check-devcontainer-base check-pins check-runtime-uncached check-nolint check-package-targets check-coverage-exceptions check-ts \
+lint: fmt-check vet lint-workflows check-conflicts check-cgo-clean check-generated check-build-tags check-release-builder check-devcontainer-base check-pins check-runtime-uncached check-nolint check-package-targets check-coverage-exceptions check-ts check-ci-pipeline \
 	$(addprefix lint-shape-,$(ALL_SHAPES))
 
 # golangci-lint in one shape. Its unused check is what finds code that only one
@@ -869,28 +883,37 @@ audit-report:
 # action, so this behaves identically here, on GitHub and on a self-hosted
 # runner -- an action that installs itself through a nested checkout cannot.
 #
+# The scanner is TRIVY_SCANNER, pinned by digest: the same digest ci.yml's
+# Container Image job runs (`make check-ci-pipeline` fails if they differ).
+# It gets the image as a tarball by `docker cp`, the way CI does: never the
+# host Docker socket, and never a bind mount, which the daemon would resolve
+# on its own host rather than in a job container.
+#
 # TRIVY_SEVERITY defaults to the two levels worth failing a build over.
 TRIVY_SEVERITY ?= CRITICAL,HIGH
 TRIVY_IMAGE ?= go-sysmon:scan
+TRIVY_SCANNER := aquasec/trivy@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c
+TRIVY_TARBALL := go-sysmon-scan.tar
+
+# trivy_scan builds TRIVY_IMAGE and scans its tarball in a scanner container
+# addressed by the ID docker create prints, so parallel runs do not collide.
+# $(1) is Trivy's output format, $(2) an optional redirect of its report.
+define trivy_scan
+docker build --no-cache-filter runtime -t $(TRIVY_IMAGE) .
+docker save $(TRIVY_IMAGE) -o $(TRIVY_TARBALL)
+cid=$$(docker create $(TRIVY_SCANNER) image --input /tmp/scan.tar \
+    --severity $(TRIVY_SEVERITY) --no-progress --format $(1)) || { rm -f $(TRIVY_TARBALL); exit 1; }; \
+status=0; \
+docker cp $(TRIVY_TARBALL) $$cid:/tmp/scan.tar && docker start -a $$cid $(2) || status=1; \
+docker rm -f $$cid >/dev/null; rm -f $(TRIVY_TARBALL); exit $$status
+endef
 
 scan-image:
-	docker build --no-cache-filter runtime -t $(TRIVY_IMAGE) .
-	docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
-	    aquasec/trivy:latest image \
-	      --severity $(TRIVY_SEVERITY) \
-	      --no-progress \
-	      --format table \
-	      $(TRIVY_IMAGE)
+	$(call trivy_scan,table)
 
 # scan-image-sarif emits machine-readable output for the Security tab.
 scan-image-sarif:
-	docker build --no-cache-filter runtime -t $(TRIVY_IMAGE) .
-	docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
-	    aquasec/trivy:latest image \
-	      --severity $(TRIVY_SEVERITY) \
-	      --no-progress \
-	      --format sarif \
-	      $(TRIVY_IMAGE) > trivy-results.sarif
+	$(call trivy_scan,sarif,> trivy-results.sarif)
 
 # ci runs the full pipeline exactly as the GitHub workflow does, so a green
 # local run means a green CI run. Ordered cheapest-first: formatting and vet
