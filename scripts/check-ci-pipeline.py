@@ -212,11 +212,18 @@ def code_lines(path, text):
         yield f"{path}:{n}", line
 
 
+# SOCKET_REFUSERS are fleet-managed workflows (handbook templates) whose only
+# docker.sock lines refuse to run when the socket is present in the job
+# container. They name the socket to keep it out, so the socket rule skips
+# them; the pin and Trivy rules still apply to them.
+SOCKET_REFUSERS = frozenset({".github/workflows/code-review.yml"})
+
+
 def check_pins_and_socket(files, db, errors):
     digests = {}
     for path, text in files.items():
         for where, line in code_lines(path, text):
-            if "docker.sock" in line:
+            if "docker.sock" in line and path not in SOCKET_REFUSERS:
                 errors.append(f"{where}: uses the host Docker socket")
             for m in LATEST.finditer(line):
                 errors.append(f"{where}: {m.group(0)} is not a pinned version")
