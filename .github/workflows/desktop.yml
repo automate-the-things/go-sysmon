@@ -31,7 +31,7 @@ jobs:
     # a compositor starting under llvmpipe.
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
 
       - name: Build the desktop test image
         run: make desktop-docker-build

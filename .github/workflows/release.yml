@@ -44,7 +44,7 @@ jobs:
       latest: ${{ steps.release.outputs.latest }}
     steps:
       # A manual run releases the tag it names, so that tag is what is verified.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           ref: ${{ inputs.version && format('refs/tags/{0}', inputs.version) || github.ref }}
           # Full history, so the check below can prove the commit is on main.
@@ -157,7 +157,7 @@ jobs:
             runner: ubuntu-26.04-arm
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           ref: ${{ needs.verify.outputs.sha }}
 
@@ -230,7 +230,7 @@ jobs:
           - arch: arm64
             runner: ubuntu-26.04-arm
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           ref: ${{ needs.verify.outputs.sha }}
 
@@ -288,7 +288,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # Checked out only so the tag can be confirmed before it is published.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           ref: ${{ needs.verify.outputs.sha }}
 
@@ -345,7 +345,7 @@ jobs:
     needs: [verify, build, image-manifest]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           ref: ${{ needs.verify.outputs.sha }}
 
