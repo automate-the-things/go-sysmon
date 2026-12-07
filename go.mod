@@ -4,10 +4,10 @@ go 1.27.4
 
 require (
 	fyne.io/systray v1.12.2
-	github.com/NVIDIA/go-nvml v0.13.4-1
+	github.com/NVIDIA/go-nvml v0.13.5-0
 	github.com/golang/snappy v1.0.0
 	github.com/jaypipes/ghw v0.27.0
-	github.com/shirou/gopsutil/v4 v4.26.10
+	github.com/shirou/gopsutil/v4 v4.26.11
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/viper v1.21.0
 	github.com/wailsapp/wails/v2 v2.17.1
