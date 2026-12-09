@@ -45,14 +45,14 @@ were not carried over to GitHub.
 - **http-api** — forwarded headers honoured only from trusted proxies — Gitea #262 — done
 - **prometheus-metrics** — NVMe devices report write counters — Gitea #253 — done
 - **remote-deployment** — the watchdog notification never blocks — Gitea #265 — done
+- **project-docs** — roadmap lists the RC milestone — Gitea #255 — done
+- **project-docs** — the project carries docs/SPEC.md, an agreeing ROADMAP.md and a feature folder per feature — [#109](../../issues/109) — done
 
 ## Now
 
 - **ci-pipeline** — govulncheck runs at a pinned version — Gitea #252 — done
 - **ci-pipeline** — CI runs in a PR tier and a full tier — Gitea #267 — done
 - **ci-pipeline** — CI workflows run without the host Docker socket — Gitea #243 — blocked on go-xkms#1332
-- **project-docs** — roadmap lists the RC milestone — Gitea #255 — done
-- **project-docs** — the project carries docs/SPEC.md and an agreeing ROADMAP.md — Gitea #256 — open
 
 ## Next
 
