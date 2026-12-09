@@ -7,16 +7,24 @@
 # workflow's use of it); remove it once actionlint lists it.
 #
 # codex and qwen are the self-hosted review runners code-review.yml (handbook
-# template v5.14.8) runs on, as in go-qrdb's actionlint.yaml.
+# template v5.14.8) runs on, as in go-qrdb's actionlint.yaml. claude is the
+# self-hosted review pool that code-review-claude.yml (v1.1.1) runs its review
+# and post jobs on.
 self-hosted-runner:
   labels:
     - ubuntu-26.04-arm
     - codex
     - qwen
+    - claude
 
-# Only code-review.yml reads repository variables: CODEX_REVIEWER (the Codex
-# reviewer login) and OLLAMA_URL (the opencode review host). Any other `vars.*`
-# reference is a lint failure rather than a silently empty value.
+# Only the review workflows read repository variables. code-review.yml reads
+# CODEX_REVIEWER (the Codex reviewer login) and OLLAMA_URL (the opencode review
+# host); code-review-claude.yml reads CODEX_REVIEWER, CLAUDE_REVIEW_SOCKET (the
+# review executor's socket) and CLAUDE_REVIEW_IMAGE (its digest-pinned image).
+# Any other `vars.*` reference is a lint failure rather than a silently empty
+# value.
 config-variables:
   - CODEX_REVIEWER
   - OLLAMA_URL
+  - CLAUDE_REVIEW_SOCKET
+  - CLAUDE_REVIEW_IMAGE
