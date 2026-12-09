@@ -79,12 +79,14 @@ self-hosted-runner:
     - dells
     - release
 
-# LOCAL (go-sysmon): only the review workflows read repository variables (the
-# code-review, code-review-claude and code-review-on-ci templates). Any other
-# `vars.*` reference is a lint failure rather than a silently empty value.
+# LOCAL (go-sysmon): only the review workflows (the code-review,
+# code-review-claude and code-review-on-ci templates) and codeql.yml's
+# CODEQL_ADVANCED gate read repository variables. Any other `vars.*`
+# reference is a lint failure rather than a silently empty value.
 config-variables:
   - CLAUDE_REVIEW_IMAGE
   - CLAUDE_REVIEW_SOCKET
+  - CODEQL_ADVANCED
   - CODEX_REVIEWER
   - OLLAMA_URL
   - REVIEW_APPROVERS
