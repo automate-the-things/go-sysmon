@@ -4,17 +4,17 @@ go 1.27.4
 
 require (
 	fyne.io/systray v1.12.2
-	github.com/NVIDIA/go-nvml v0.13.4-1
+	github.com/NVIDIA/go-nvml v0.13.5-0
 	github.com/golang/snappy v1.0.0
 	github.com/jaypipes/ghw v0.27.0
-	github.com/shirou/gopsutil/v4 v4.26.10
+	github.com/shirou/gopsutil/v4 v4.26.11
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/viper v1.21.0
-	github.com/wailsapp/wails/v2 v2.17.1
+	github.com/wailsapp/wails/v2 v2.17.2
 	go.yaml.in/yaml/v3 v3.0.6
-	golang.org/x/mod v0.43.0
-	golang.org/x/net v0.63.0
-	golang.org/x/sys v0.50.0
+	golang.org/x/mod v0.44.0
+	golang.org/x/net v0.65.0
+	golang.org/x/sys v0.51.0
 )
 
 require (
@@ -58,8 +58,8 @@ require (
 	github.com/valyala/fasttemplate v1.2.2 // indirect
 	github.com/wailsapp/go-webview2 v1.0.23 // indirect
 	github.com/yusufpapurcu/wmi v1.2.4 // indirect
-	golang.org/x/crypto v0.59.0 // indirect
-	golang.org/x/text v0.44.0 // indirect
+	golang.org/x/crypto v0.61.0 // indirect
+	golang.org/x/text v0.45.0 // indirect
 	gopkg.in/check.v1 v1.0.0-20201130134442-10cb98267c6c // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 	howett.net/plist v1.0.2-0.20250314012144-ee69052608d9 // indirect
