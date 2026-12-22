@@ -58,10 +58,9 @@ were not carried over to GitHub.
 
 Nothing queued. New work arrives as issues.
 
-- **sbom** — signed CycloneDX SBOM per released artifact; licence check on every PR against `docs/licence-allowlist` (owner rulings 2121, 2122) — [#149](../../issues/149) — planned
-
 ## Later
 
+- **sbom** — signed CycloneDX SBOM per released artifact; licence check on every PR against `docs/licence-allowlist` (owner rulings 2121, 2122) — [#149](../../issues/149) — planned
 - **release-signing** — release artifacts are signed; deferred, off the RC milestone — Gitea #244 — open
 
 ## Future
