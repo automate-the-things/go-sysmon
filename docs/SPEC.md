@@ -48,6 +48,7 @@ It has no in-house module dependencies. Deployment into go-trusted-platform is p
 | release-pipeline | shipped | Assemble the changelog from fragments. Release when a merge to `main` that bumps `VERSION` goes green: CI tags the commit `v$VERSION` and publishes. A `v*` tag pushed by hand still releases. | docs/README.md |
 | release-signing | planned | Sign the release artifacts. | none |
 | project-docs | in progress | Carry this SPEC.md, an agreeing ROADMAP.md and a feature folder per feature. | none |
+| sbom | planned | Every release publishes a CycloneDX JSON SBOM for each artifact it ships (its Go module and binaries), attached to the GitHub release and signed. Every pull request runs a licence check of all resolved dependencies against `docs/licence-allowlist`; a licence off the list fails the PR (owner rulings 2121, 2122; handbook `software/conventions/sbom-and-licences.md`). | [#149](../../issues/149) |
 
 ## Interfaces
 
