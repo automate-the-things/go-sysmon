@@ -1,6 +1,6 @@
 # go-sysmon documentation
 
-> **Status: REFERENCE** · Last verified: 2026-10-09
+> **Status: REFERENCE** · Last verified: 2026-12-23
 > Index of the go-sysmon documentation.
 
 How the pieces fit together, what each metric actually measures, and where to
@@ -25,7 +25,11 @@ Every feature, its requirements and its status are in the
 | [Server](server/architecture.md) | HTTP, server-sent events and TLS |
 | [Container](server/container.md) | Running in Docker, and what it needs from the host |
 | [Deployment](deployment/user.md) | Installing it on a remote host as a systemd service |
-| [Alerts, fleet, Prometheus](server/alerting-fleet-config.md) | Thresholds, aggregation, and the optional history path |
+| [Configuration](server/configuration.md) | The YAML file, the environment, flags and reload |
+| [Alerts](server/alerts.md) | Threshold rules and per-resource overrides |
+| [Fleet](server/fleet.md) | Peers, aggregation and transport security |
+| [Prometheus and history](server/prometheus.md) | `/metrics`, remote write and range queries |
+| [Embedding](server/embedding.md) | Running the server inside a Go program |
 | [Delta streaming](server/delta-streaming.md) | Sending what changed, and never showing a stale number |
 | [API](server/api.md) | Connecting your own client |
 | [CLI](cli/reference.md) | Every command and flag |
@@ -57,18 +61,20 @@ Every feature, its requirements and its status are in the
 
 | Task | Command |
 |---|---|
-| Run what CI runs | `make ci` (or `make ci-fast` to skip containers and browsers) |
+| Run the CI targets locally | `make ci` (or `make ci-fast` to skip containers and browsers) |
 | Scan Go dependencies and stdlib | `make vulncheck` |
 | Scan the frontend | `make audit` |
 | Build release binaries | `make release-build`, `make release-build-desktop` |
-| Record a change for the next release | Add `changelog.d/<issue>-<slug>.md`, holding the Keep a Changelog subsections it belongs under |
+| Record a change for the next release | Add or extend `changelog.d/<feature>.md`, named after the feature's row in [SPEC.md](SPEC.md), holding the Keep a Changelog subsections it belongs under. A breaking change links [Upgrading](#upgrading) |
 | Cut a release | In a PR: `make changelog-assemble RELEASE=vX.Y.Z-alpha` and set `VERSION` to `X.Y.Z-alpha`. Merging it publishes the release once CI is green ([below](#cutting-a-release)) |
 | Deploy to a host | [deployment/user.md](deployment/user.md) — `make deploy` |
 | Build prerequisites and the bare-binary path | [server/deployment.md](server/deployment.md) |
 
 The workflows themselves are `.github/workflows/ci.yml`,
-`.github/workflows/auto-release.yml` and `.github/workflows/release.yml`. `make ci` runs the same targets in the same
-order, so a green local run means a green CI run. GitHub is the only forge.
+`.github/workflows/auto-release.yml` and `.github/workflows/release.yml`.
+`make ci` runs the same Makefile targets as `ci.yml`, which also checks signed
+commits and builds and scans the container image. A pull request runs the PR
+tier only ([CI tiers](testing/ci-tiers.md)). GitHub is the only forge.
 
 `.github/workflows/dependabot-automerge.yml` turns on GitHub's native
 auto-merge (squash) for each Dependabot PR. Branch protection requires
@@ -100,9 +106,9 @@ decision once, and the image and release jobs both follow it.
 A release is a PR that sets `VERSION` and assembles the changelog:
 
 ```bash
-make changelog-assemble RELEASE=v0.3.5-alpha   # folds changelog.d/ into CHANGELOG.md
-printf '0.3.5-alpha\n' > VERSION
-make check-changelog RELEASE=v0.3.5-alpha
+make changelog-assemble RELEASE=vX.Y.Z-alpha   # folds changelog.d/ into CHANGELOG.md
+printf 'X.Y.Z-alpha\n' > VERSION
+make check-changelog RELEASE=vX.Y.Z-alpha
 ```
 
 Merge it. When CI goes green on the merge commit, `auto-release.yml` finds that
@@ -114,27 +120,39 @@ is released: if a newer commit is already on `main`, its own green CI run
 decides.
 
 To re-run a published release, start `release.yml` by hand with the tag
-(`gh workflow run release.yml -f version=v0.3.4-alpha`). Pushing a `v*` tag
+(`gh workflow run release.yml -f version=vX.Y.Z-alpha`). Pushing a `v*` tag
 yourself also still starts it.
+
+## Upgrading
+
+The configuration file is checked when it is loaded, and a file the check
+refuses stops `serve` at startup. A running service that is asked to reload such
+a file keeps its current settings, so fix the file before restarting.
+
+- **Every fleet peer needs a `name:`** (#37, #120). Give it the name that node
+  calls itself: its `fleet.local_name`, else its hostname. For a peer that had
+  no `name:`, its URL's host keeps its card, routes and history unchanged.
+- **Names follow one rule** (#120). A peer named with a URL, or with spaces or
+  other punctuation, is refused. So is a `fleet.local_name` outside the rule
+  and, with `fleet.local_name` unset, a hostname outside it. The rule is in
+  [Fleet](server/fleet.md).
+- **An unrecognised key is an error.** Remove or rename a key the error names.
 
 ## Documentation layout
 
-Each feature folder holds the five-file feature-docs set: architecture,
-engineering, CLI, API and user. A file with nothing to say says so in one line
-and points to the page that does.
+A feature folder holds up to five files: architecture, engineering, CLI, API and
+user. A file exists only when it has content.
 
 | Feature | Architecture | Engineering | CLI | API | User |
 |---|---|---|---|---|---|
-| CLI | [architecture](cli/architecture.md) | [engineering](cli/engineering.md) | [cli](cli/cli.md) | [api](cli/api.md) | [user](cli/user.md) |
-| Collector | [architecture](collector/architecture.md) | [engineering](collector/engineering.md) | [cli](collector/cli.md) | [api](collector/api.md) | [user](collector/user.md) |
+| CLI | [architecture](cli/architecture.md) | [engineering](cli/engineering.md) | [cli](cli/cli.md) | | [user](cli/user.md) |
+| Collector | [architecture](collector/architecture.md) | [engineering](collector/engineering.md) | | | [user](collector/user.md) |
 | GUI | [architecture](gui/architecture.md) | [engineering](gui/engineering.md) | [cli](gui/cli.md) | [api](gui/api.md) | [user](gui/user.md) |
-| Monitor | [architecture](monitor/architecture.md) | [engineering](monitor/engineering.md) | [cli](monitor/cli.md) | [api](monitor/api.md) | [user](monitor/user.md) |
+| Monitor | [architecture](monitor/architecture.md) | [engineering](monitor/engineering.md) | | | [user](monitor/user.md) |
 | Server | [architecture](server/architecture.md) | [engineering](server/engineering.md) | [cli](server/cli.md) | [api](server/api.md) | [user](server/user.md) |
-| Deployment | [architecture](deployment/architecture.md) | [engineering](deployment/engineering.md) | [cli](deployment/cli.md) | [api](deployment/api.md) | [user](deployment/user.md) |
+| Deployment | [architecture](deployment/architecture.md) | [engineering](deployment/engineering.md) | [cli](deployment/cli.md) | | [user](deployment/user.md) |
 
-The remaining folders (`extensions/`, `testing/`, `types/`) are the older
-topic-folder shape and are unconverted, not exempt: they are migrated one
-feature at a time rather than all at once or in passing. The extra pages inside
-a converted folder (for example `collector/sensors.md` or
+`extensions/`, `testing/` and `types/` are topic folders, not feature folders: an
+accepted exception to the layout above. The extra pages inside a feature folder (for example `collector/sensors.md` or
 `server/delta-streaming.md`) are topic detail linked from its architecture
 page.

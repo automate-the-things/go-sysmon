@@ -1,6 +1,6 @@
 # Desktop GUI
 
-> **Status: REFERENCE** · Last verified: 2026-10-09
+> **Status: NORMATIVE** · Scope: the desktop GUI · Last verified: 2026-12-23
 > As-built description of the desktop GUI.
 
 A Wails v2 application wrapping the same web frontend the server ships. Same
@@ -46,7 +46,7 @@ The server build links three shared libraries and runs anywhere.
 `SetInterval` adjusts the cadence in place, as the server does, keeping every
 reading the monitor has accumulated. **A control named "polling interval" that also restarts
 collection is a second, unnamed action** (#97). The `RWMutex` remains for `ctx`
-and the stream's cancel function; the monitor pointer no longer changes.
+and the stream's cancel function; the monitor pointer does not change.
 
 ## Assets
 
@@ -67,8 +67,6 @@ already caused bugs:
   **A check enforces it** (#129): `make check-bundle-current` builds the
   frontend to a scratch directory and compares it against the committed copy,
   and CI runs it as its own **Bundle Currency** job, which `CI Passed` gates on.
-  It happened a third time before the gate existed -- `main` served a dashboard
-  built before #130's PSI card and #132's swap types.
 
   Two properties worth knowing. It builds to a scratch directory rather than in
   place, because a check that rebuilds the committed copy destroys the evidence
@@ -440,7 +438,7 @@ drill in. Max temp names the component kind it came from. A node with no
 physical network device has no Network cell rather than a zero. The swap cell shows occupancy and, under it, the paging rate (#134):
 `no paging`, `out 4.0 MB/s, in 1.0 MB/s`, or `paging unknown` when the node
 could not measure it. The cell appears for an unknown rate even on a node with
-no swap in use, because an unknown is worth stating. Occupancy is no longer coloured as usage, because full
+no swap in use, because an unknown is worth stating. Occupancy is not coloured as usage, because full
 swap that nothing touches is not pressure. A peer too old to serve
 `/api/summary` gets a neutral *polled by full snapshot* badge.
 

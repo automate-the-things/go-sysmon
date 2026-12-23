@@ -1,6 +1,6 @@
 # Server — CLI
 
-> **Status: NORMATIVE** · Scope: `sysmon serve`, `sysmon healthcheck` · Last verified: 2026-11-30
+> **Status: NORMATIVE** · Scope: `sysmon serve`, `sysmon healthcheck` · Last verified: 2026-12-23
 > Conflicts with this document are defects. Fix them here first.
 
 The server has two verbs: `serve`, and `healthcheck`, which probes a running
