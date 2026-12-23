@@ -6,17 +6,23 @@
 #
 # Apply changes without restarting:   systemctl reload go-sysmon
 # (Reload covers alert thresholds, fleet peers, the poll interval and the whole
-# prometheus section. The listen address and TLS files bind at startup and still
-# need a restart.)
+# prometheus section. The server section other than interval_ms, the fleet.tls
+# section other than require_tls, and the bmc section need a restart.)
 
 server:
   addr: ":8081"
   interval_ms: 2000
   # Re-read this file automatically when it changes on disk. Otherwise reload
   # with `systemctl reload go-sysmon` (SIGHUP). There is no HTTP reload
-  # endpoint: this service carries no authentication of its own and sits behind
-  # an authenticating proxy, so nothing over HTTP changes its configuration.
+  # endpoint: nothing over HTTP changes the configuration.
   watch: false
+  # Serve HTTPS. Set both or neither.
+  # tls_cert: /etc/go-sysmon/tls.crt
+  # tls_key: /etc/go-sysmon/tls.key
+  # The reverse proxies in front of this node, as CIDR prefixes.
+  # trusted_proxies:
+  #   - 192.0.2.10/32
+  #   - 198.51.100.0/24
 
 alerts:
   # A threshold of 0 disables its rule. A degraded RAID array and a failing
@@ -90,6 +96,25 @@ fleet:
   #     url: http://198.51.100.10:8081
   #   - name: node-c
   #     url: http://198.51.100.90:8081
+  #
+  # How https:// peers are verified, and the certificate this node presents.
+  # tls:
+  #   ca_file: /etc/go-sysmon/fleet-ca.pem   # verify peers against this CA
+  #   cert_file: /etc/go-sysmon/node.pem     # client certificate; needs key_file
+  #   key_file: /etc/go-sysmon/node-key.pem
+  #   insecure_skip_verify: false            # true accepts any certificate
+  #   require_tls: false                     # true refuses http:// peers
+
+# The BMC that reports the drive bays (optional). Without this section only
+# in-band IPMI is tried.
+#
+# bmc:
+#   redfish_url: https://bmc.example.com    # https only, without credentials
+#   username: sysmon                        # required with redfish_url
+#   password_file: /etc/go-sysmon/bmc-password   # refused if others can read it
+#   ca_file: /etc/go-sysmon/bmc-ca.pem      # pins the BMC's CA
+#   insecure_skip_verify: false             # true turns verification off
+#   timeout_ms: 10000                       # for one Redfish request
 
 # ---------------------------------------------------------------------------
 # Prometheus (optional)
@@ -120,8 +145,8 @@ fleet:
 #   timeout_ms: 10000
 #
 #   # Deployment labels. A name go-sysmon already uses (instance, job, device,
-#   # interface, resource, gpu, core, source, array, level, rule, severity,
-#   # category) is rejected at load: Prometheus refuses duplicate labels.
+#   # interface, resource, gpu, npu, core, package, source, slot, array, level,
+#   # rule, severity, category) is rejected at load: Prometheus refuses duplicate labels.
 #   external_labels:
 #     site: rack_3
 #
