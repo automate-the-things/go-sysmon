@@ -3,6 +3,9 @@ package config_test
 import (
 	"errors"
 	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -275,6 +278,8 @@ func TestPrometheus_ExternalLabelsAreValidated(t *testing.T) {
 		{"collides with a disk label", "device"},
 		{"collides with an interface label", "interface"},
 		{"collides with a PSI label", "resource"},
+		{"collides with a drive's identity label", "serial"},
+		{"collides with a member drive's volume label", "volume"},
 		{"reserved prefix", "__replica"},
 		{"not a label name", "site-name"},
 		{"starts with a digit", "9site"},
@@ -306,6 +311,37 @@ func TestPrometheus_ExternalLabelsAreValidated(t *testing.T) {
 	}
 	if cfg.Prometheus.ExternalLabels["site"] != "rack_3" {
 		t.Errorf("ExternalLabels = %v", cfg.Prometheus.ExternalLabels)
+	}
+}
+
+// TestPrometheus_DocumentedReservedLabelsMatch holds the two places an operator
+// reads the reserved names, the example configuration and the Prometheus page,
+// to the list the loader enforces.
+func TestPrometheus_DocumentedReservedLabelsMatch(t *testing.T) {
+	word := regexp.MustCompile(`[a-z_]+`)
+	for _, tt := range []struct {
+		path string
+		list *regexp.Regexp // captures the names
+	}{
+		{filepath.Join("deploy", "sysmon.yaml.example"),
+			regexp.MustCompile(`A name go-sysmon already uses \(([^)]*)\)`)},
+		{filepath.Join("docs", "server", "alerting-fleet-config.md"),
+			regexp.MustCompile(`A name that collides with one go-sysmon sets\s+itself \(([^)]*)\)`)},
+	} {
+		body, err := os.ReadFile(filepath.Join("..", "..", tt.path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		m := tt.list.FindSubmatch(body)
+		if m == nil {
+			t.Errorf("%s: the list of reserved label names was not found", tt.path)
+			continue
+		}
+		got := word.FindAllString(string(m[1]), -1)
+		slices.Sort(got)
+		if want := config.ReservedLabelNames(); !slices.Equal(got, want) {
+			t.Errorf("%s lists %v, want %v", tt.path, got, want)
+		}
 	}
 }
 

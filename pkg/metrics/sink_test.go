@@ -64,6 +64,13 @@ func richSnapshot() *types.Snapshot {
 				AvgQueueLength: 1.5, ReadBytesRate: 100, WriteBytesRate: 200, Temperature: 38,
 				SMARTEnabled: true, SMARTHealthy: true, PowerOnHours: 500,
 				WearLevelPercent: 3, AvailableSparePercent: 100,
+				Serial: "S6EUNX0T123456",
+			},
+			{
+				// A hardware RAID volume: its member drives are labelled by
+				// serial and volume, not by device.
+				Name: "sdb", TotalBytes: 4000, UsedPercent: 20,
+				Members: []types.DiskMember{{Serial: "L0J4VK8J", Temperature: 33, SMARTEnabled: true, SMARTHealthy: true}},
 			},
 			{
 				Name: "md0", TotalBytes: 2000, UsedPercent: 10,
