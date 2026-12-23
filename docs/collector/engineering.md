@@ -1,6 +1,6 @@
 # Collector — implementation contract
 
-> **Status: NORMATIVE** · Scope: `pkg/collector` · Last verified: 2026-10-09
+> **Status: NORMATIVE** · Scope: `pkg/collector` · Last verified: 2026-12-23
 > Conflicts with this document are defects. Fix them here first.
 
 What is read from where is in [architecture.md](architecture.md),
@@ -16,6 +16,8 @@ What is read from where is in [architecture.md](architecture.md),
 | `(*SystemCollector).Snapshot(ctx) (types.Snapshot, error)` | Runs the collectors due this tick and assembles one `types.Snapshot` |
 | `(*SystemCollector).SetTiering(bool)` | Off runs every collector on every call (CLI `--refresh`, one-shot) |
 | `(*SystemCollector).WaitForRuntimeDiskUsage` | Lets a caller wait for the runtime data-root measurement |
+| `(*SystemCollector).ConfigureDriveSlots(DriveSlotConfig) error` | Points the drive-slot collector at the node's BMC. Until it is called, only in-band IPMI (`DefaultIPMIDevice`) is read |
+| `(*SystemCollector).WaitDriveSlots(ctx) error` | Blocks until the drive-slot poll in flight ends, at most `driveSlotPollTimeout` |
 
 Each sub-collector has a `New<Name>Collector(logger)` constructor. The monitor
 reaches the collector only through its `Snapshotter` interface
@@ -51,7 +53,9 @@ assembly, except the cancellation case above.
 
 ## Configuration
 
-No file or flags. Behaviour is selected by build tags (for example `nvml`; see
+The package reads no file or flag itself. The `bmc.*` keys reach it through
+`ConfigureDriveSlots` ([drive slots](drive-slots.md#configuration)). Otherwise
+behaviour is selected by build tags (for example `nvml`; see
 [testing/build-shapes.md](../testing/build-shapes.md)) and by
 the privileges of the process. Files such as `gpu_nonvml.go` and
 `megaraid_unsupported.go` stand in when a facility is not compiled in.

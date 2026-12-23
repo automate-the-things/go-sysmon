@@ -1,9 +1,10 @@
 # GUI — using it
 
-> **Status: NORMATIVE** · Scope: the desktop app and the web dashboard · Last verified: 2026-10-11
+> **Status: NORMATIVE** · Scope: the desktop app and the web dashboard · Last verified: 2026-12-23
 > Conflicts with this document are defects. Fix them here first.
 
-The desktop window and the browser dashboard show the same pages. Use the
+The desktop window and the browser dashboard show the same pages, except that
+the desktop app has no fleet view and no history. Use the
 desktop app on a workstation, the browser on any other machine that runs
 `sysmon serve`.
 
@@ -36,7 +37,7 @@ sysmon serve --addr :8080      # then open http://localhost:8080
 - **See alerts.** The bell and banner show active threshold alerts. Thresholds
   are set in the config file; the settings dialog shows what is in force.
 - **Look back in time.** The date-range picker appears only when the node has
-  a history store configured ([server/alerting-fleet-config.md](../server/alerting-fleet-config.md)).
+  a history store configured ([server/prometheus.md](../server/prometheus.md)).
 - **Keep the app in the tray.** Closing the window hides it while the tray icon
   runs; use the tray menu to reopen or quit. With `--no-tray`, closing quits.
 

@@ -1,29 +1,12 @@
 # CLI reference
 
-> **Status: NORMATIVE** · Scope: the go-sysmon CLI commands and flags · Last verified: 2026-11-23
+> **Status: NORMATIVE** · Scope: the go-sysmon CLI commands and flags · Last verified: 2026-12-23
 > Conflicts with this document are defects. Fix them here first.
 
-Every command takes `--json` and `--refresh`. Run `sysmon` with no arguments
+What each verb prints. The global flags, the aliases and the exit codes are in
+[cli.md](cli.md). Run `sysmon` with no arguments
 and it picks a mode for you; see [automatic mode selection](#automatic-mode-selection)
 at the bottom.
-
-## Global flags
-
-Logging flags apply to every subcommand. Diagnostics go to stderr, which is
-what keeps `--json` output on stdout clean enough to pipe into `jq`.
-
-| Flag | Default | Description |
-|---|---|---|
-| `--log-file` | *(none)* | Write logs to this path instead of stderr; parent directories are created and the file is appended to |
-| `--log-level` | `info` | `debug`, `info`, `warn` or `error` |
-| `--log-format` | `text` | `text` or `json` |
-
-
-| Flag        | Type    | Default | Description                                     |
-|-------------|---------|---------|-------------------------------------------------|
-| `--json`    | bool    | false   | Output as JSON instead of formatted text         |
-| `--refresh` | float64 | 0       | Refresh interval in seconds (0 = one-shot)       |
-| `--no-tray` | bool    | false   | Disable the system tray icon (desktop build only)|
 
 ## Commands
 
@@ -38,6 +21,15 @@ sysmon --refresh 1 overview     # refresh every second
 ```
 
 This is the default command when no subcommand is given and no display server is detected.
+
+### host
+
+Hostname, OS, platform, kernel, uptime and boot time.
+
+```bash
+sysmon host
+sysmon host --json
+```
 
 ### cpu
 
@@ -66,7 +58,12 @@ names cores the same way.
 ```bash
 sysmon cpu
 sysmon --refresh 0.5 cpu       # twice a second
+sysmon cpu --index 0           # one CPU
 ```
+
+| Flag | Type | Default | Description |
+|---|---|---|---|
+| `--index` | int | `-1` | CPU to display (0-based); `-1` shows all |
 
 ### memory
 
@@ -80,7 +77,12 @@ stays empty when it is not available rather than reporting zero.
 
 ```bash
 sysmon memory
+sysmon memory --index 1
 ```
+
+| Flag | Type | Default | Description |
+|---|---|---|---|
+| `--index` | int | `-1` | DIMM to display (0-based); `-1` shows all |
 
 ### storage
 
@@ -95,7 +97,12 @@ does not mean this will work.
 
 ```bash
 sysmon storage
+sysmon storage --index 0
 ```
+
+| Flag | Type | Default | Description |
+|---|---|---|---|
+| `--index` | int | `-1` | Disk to display (0-based); `-1` shows all |
 
 ### network
 
@@ -110,7 +117,12 @@ way to misdiagnose a dead port.
 
 ```bash
 sysmon network
+sysmon network --index 0
 ```
+
+| Flag | Type | Default | Description |
+|---|---|---|---|
+| `--index` | int | `-1` | Interface to display (0-based); `-1` shows all |
 
 ### gpu
 
@@ -124,7 +136,12 @@ much there.
 
 ```bash
 sysmon gpu
+sysmon gpu --index 0
 ```
+
+| Flag | Type | Default | Description |
+|---|---|---|---|
+| `--index` | int | `-1` | GPU to display (0-based); `-1` shows all |
 
 ### npu
 
@@ -155,6 +172,8 @@ sysmon npu --index 0 --json
 | `--index` | int  | `-1`    | NPU index to display (0-based); `-1` shows all |
 
 ### containers
+
+Alias: `container`.
 
 Display containers running on the host with per-container CPU, memory, PID and
 I/O accounting read from cgroups. No container runtime socket is used, so this
@@ -191,6 +210,8 @@ sysmon containers --index 2
 
 ### vms
 
+Alias: `vm`.
+
 Display virtual machines running on the host, described from the hypervisor
 process: guest name, UUID, vCPUs, configured and resident memory, and the host
 NICs and disk images backing the guest.
@@ -218,6 +239,8 @@ sysmon vms --index 0
 
 ### images
 
+Alias: `image`. `--refresh` has no effect.
+
 Display container images, their sizes, how much space can be reclaimed, and
 where the runtime stores them on disk.
 
@@ -227,7 +250,7 @@ is root-owned, so there is no unprivileged filesystem route. Running the command
 is the opt-in; no other command talks to the daemon.
 
 It prints the same `Runtime:` line as `containers`. `--json` is the runtime's
-fields at the top level, as before, with `container_runtime` added beside them.
+fields at the top level, with `container_runtime` added beside them.
 
 ```bash
 sysmon images
@@ -277,7 +300,7 @@ counts as evidence, and when absence is proved, is described in
 
 Report what this build can do on this machine and how to fix what it cannot:
 desktop GUI libraries, SMART readability, cgroup version and container runtime
-access. Nothing is installed or changed.
+access. Nothing is installed or changed. `--refresh` has no effect.
 
 ```bash
 sysmon doctor
@@ -326,36 +349,18 @@ snapshots as server-sent events.
 sysmon serve --addr :8080 --interval 1000
 ```
 
-| Flag         | Type   | Default | Description                         |
-|--------------|--------|---------|-------------------------------------|
-| `--addr`     | string | `:8080` | TCP listen address                  |
-| `--interval` | int    | `1000`  | Polling interval in milliseconds    |
-| `--tls-cert` | string | *(none)* | PEM certificate; enables HTTPS      |
-| `--tls-key`  | string | *(none)* | PEM key matching `--tls-cert`       |
-| `--trusted-proxies` | strings | *(none)* | CIDR prefixes of reverse proxies whose forwarding headers are believed; see [deployment](../server/deployment.md#trusted-proxies) |
-| `--config`   | string | `/etc/go-sysmon/sysmon.yaml` | YAML configuration; missing is not an error |
-
-The full verb and flag index, including `host` and the `--index` flag, is
-in [cli.md](cli.md).
+Flags, signals and exit status: [server/cli.md](../server/cli.md#sysmon-serve).
 
 ### healthcheck
 
 Request `/readyz` where `serve` listens and exit `0` only on a `200`; the
 container image's `HEALTHCHECK`. The address is resolved as `serve` resolves
 it — flags, `SYSMON_SERVER_*`, the config file, defaults — and a wildcard host
-is probed on loopback. See [server/cli.md](../server/cli.md#sysmon-healthcheck).
+is probed on loopback. Flags and exit status: [server/cli.md](../server/cli.md#sysmon-healthcheck).
 
 ```bash
 sysmon healthcheck --addr :8080 --timeout 3s
 ```
-
-| Flag         | Type     | Default | Description                         |
-|--------------|----------|---------|-------------------------------------|
-| `--addr`     | string   | `:8080` | The listen address `serve` was given |
-| `--tls-cert` | string   | *(none)* | The certificate `serve` was given; probes over HTTPS |
-| `--tls-key`  | string   | *(none)* | The key `serve` was given           |
-| `--config`   | string   | `/etc/go-sysmon/sysmon.yaml` | YAML configuration; missing is not an error |
-| `--timeout`  | duration | `3s`    | Give up on the probe after this long |
 
 ### version
 
@@ -363,6 +368,15 @@ Print the build version, git commit, and build date.
 
 ```bash
 sysmon version
+sysmon version --json
+```
+
+### completion
+
+Print a shell completion script for `bash`, `zsh`, `fish` or `powershell`.
+
+```bash
+sysmon completion bash > /etc/bash_completion.d/sysmon
 ```
 
 ## Automatic mode selection

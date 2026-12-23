@@ -36,7 +36,7 @@ dashboard is embedded in the binary, so deploying it is copying one file.
 
 - **Web dashboard** — server-sent event streaming with a selectable refresh rate (500ms to 60s), embedded in the binary
 - **Desktop GUI** — Wails v2 native window
-- **CLI** — formatted terminal output, `--json` on every command, `--refresh` for continuous updates
+- **CLI** — formatted terminal output, `--json` on every reporting command, `--refresh` for continuous updates on the metric commands
 - **System tray** — live CPU/RAM/swap/GPU/load in the notification area
 - **Cinnamon applet** — Cairo-rendered per-core bars and gauges in the panel, and a popup section per subsystem, NPUs included
 - **REST + streaming API** — `GET /api/snapshot` and `GET /api/events` for your own clients, with optional TLS; every endpoint is in [docs/server/api.md](docs/server/api.md)
@@ -49,7 +49,8 @@ dashboard is embedded in the binary, so deploying it is copying one file.
 - **History** — with a `prometheus` config section, each node remote-writes its own series and the dashboard charts ranges back from Prometheus (`sysmon-server` only; the desktop build is real-time)
 - **Configuration** — an optional YAML file (`/etc/go-sysmon/sysmon.yaml`), `SYSMON_*` environment variables and flags, in rising precedence. `SIGHUP` (`systemctl reload`) or `server.watch: true` reloads it without a restart
 
-See [docs/server/alerting-fleet-config.md](docs/server/alerting-fleet-config.md).
+See [configuration](docs/server/configuration.md), [alerts](docs/server/alerts.md),
+[fleet](docs/server/fleet.md) and [Prometheus and history](docs/server/prometheus.md).
 
 ### Engineering
 
@@ -121,8 +122,7 @@ subcommand; only their runtime dependencies differ.
 | | `bin/sysmon` | `bin/sysmon-server` |
 |---|---|---|
 | Build tags | `desktop,production,webkit2_41,nvml,systray` | `prometheus,nvml` |
-| Shared libraries | **129** (GTK, WebKit, libsoup, …) | **3** (libc, ld.so, vdso) |
-| Size | ~22 MB | ~15 MB |
+| Shared libraries | GTK, WebKit, libsoup and what they pull in | libc, ld.so and the vdso only |
 | Native GUI window | yes | no |
 | CLI and `serve` | yes | yes |
 | Runs on a headless host | **no** | yes |
@@ -185,13 +185,14 @@ make build-desktop   # desktop binary only
 ```bash
 # Web dashboard
 sysmon-server serve --addr :8080
-sysmon-server serve --addr 10.0.0.5:8080 --interval 500
+sysmon-server serve --addr 192.0.2.5:8080 --interval 500
 
-# Desktop GUI
+# Desktop GUI: the desktop build, with a display
 sysmon
 
-# CLI — every command supports --json and --refresh
-sysmon                  # one-shot overview
+# CLI: the same verbs in sysmon and sysmon-server.
+# --json works on each verb below; --refresh on overview to vms.
+sysmon overview         # one-shot summary; also sysmon-server with no verb
 sysmon host             # hostname, OS, kernel, uptime, boot time
 sysmon cpu              # topology, per-core usage, temperatures, flags
 sysmon memory           # usage, swap, per-DIMM detail
@@ -204,9 +205,23 @@ sysmon vms              # virtual machines
 sysmon images           # image inventory and reclaimable space
 sysmon doctor           # what works here, and how to fix what does not
 sysmon version          # version, commit, build date
+
+# Exit 0 only when the local server is ready
+sysmon-server healthcheck --addr :8080
 ```
 
 Full reference: **[docs/cli/reference.md](docs/cli/reference.md)**.
+
+### Environment
+
+Nothing needs to be set. The inputs that exist:
+
+| Variable | Purpose | Default | Required |
+|---|---|---|---|
+| `SYSMON_<KEY>` | Overrides one configuration key of `serve`: `server.addr` is `SYSMON_SERVER_ADDR` ([keys](docs/server/configuration.md)) | the file, then the built-in default | no |
+| `SYSMON_ADDR`, `SYSMON_INTERVAL`, `SYSMON_LOG_LEVEL` | Settings of the systemd service, in `/etc/go-sysmon/sysmon.env` ([example](deploy/sysmon.env.example)) | the unit's defaults | no |
+| `WITH_SYSTRAY` | `make` input: `0` builds the desktop binary without the tray | `1` | no |
+| `HOST` | `make deploy` input: the target host | none, the target stops | for `make deploy` |
 
 ### Logging
 
@@ -270,7 +285,11 @@ for the systemd unit and hardening notes.
 | [docs/collector/virtualization.md](docs/collector/virtualization.md) | Containers, VMs and image inventory |
 | [docs/monitor/architecture.md](docs/monitor/architecture.md) | Snapshot aggregation and broadcasting |
 | [docs/server/api.md](docs/server/api.md) | REST and event-stream API |
-| [docs/server/alerting-fleet-config.md](docs/server/alerting-fleet-config.md) | Configuration and reload, alerts, fleet, Prometheus and history |
+| [docs/server/configuration.md](docs/server/configuration.md) | Configuration file, environment, reload |
+| [docs/server/alerts.md](docs/server/alerts.md) | Threshold rules and per-resource overrides |
+| [docs/server/fleet.md](docs/server/fleet.md) | Peers, aggregation and transport security |
+| [docs/server/prometheus.md](docs/server/prometheus.md) | `/metrics`, remote write and history |
+| [docs/server/embedding.md](docs/server/embedding.md) | Embedding the server in a Go program |
 | [docs/server/delta-streaming.md](docs/server/delta-streaming.md) | Sending only what changed between snapshots |
 | [docs/server/deployment.md](docs/server/deployment.md) | Build, deploy, systemd, modes |
 | [docs/deployment/user.md](docs/deployment/user.md) | `make deploy` to a remote host as a systemd service |
@@ -285,22 +304,24 @@ for the systemd unit and hardening notes.
 ## Development
 
 ```bash
-make ci              # the full pipeline CI runs — green locally means green in CI
+make ci              # the pipeline's lint, scan, test and build targets
 make ci-fast         # same, minus the container and browser suites
 
 make test            # unit tests with the race detector
-make integration-test# end-to-end CLI tests in a container
+make integration-test  # end-to-end CLI tests in a container
 make test-e2e        # Playwright browser tests
 make tools           # install the pinned analysis tools (golangci-lint, actionlint, gosec, govulncheck)
-make lint            # gofmt, go vet, golangci-lint, check-pins, and the Playwright spec type-check
+make lint            # gofmt, go vet and golangci-lint in every build shape, actionlint, and the repository's check-* gates
 make check-latest    # online: fail when any pin (Go, tools, Node.js, base images, actions) is behind its latest release
 make vulncheck       # govulncheck: dependencies and the standard library
-make audit           # npm audit for the frontend
+make audit           # npm audit for the frontend; make ci runs it as audit-report, which never fails the run
 make coverage-collector   # one package's coverage; every package has coverage-<pkg>
 ```
 
-`make ci` runs exactly what the GitHub workflow runs, in the same order, so the
-two cannot drift.
+`make ci` runs the same Makefile targets as the GitHub workflow. The workflow
+also checks that commits are signed and builds and scans the container image. A
+pull request runs the PR tier only; a push to `main`, or the `ci:full` label,
+runs the rest ([CI tiers](docs/testing/ci-tiers.md)).
 
 Analysis tool versions are pinned once, at the top of the `Makefile`
 (`GOLANGCI_LINT_VERSION` and friends). `make lint`, `make vulncheck` and

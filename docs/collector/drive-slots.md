@@ -38,7 +38,7 @@ is a fact about the host, not a failure.
 
 ```yaml
 bmc:
-  redfish_url: https://10.0.0.5          # https only; scheme and host are used
+  redfish_url: https://192.0.2.5         # https only; scheme and host are used
   username: monitor
   password_file: /etc/go-sysmon/bmc-password
   ca_file: /etc/go-sysmon/bmc-ca.pem     # optional: pin the BMC's CA
@@ -151,7 +151,7 @@ A host where Redfish answers needs none of this.
 `drive_slot_fault` (Storage tab, always on) fires for each bay that has a fault
 or `critical` health (severity critical), and for each bay that predicts its
 failure or has `warning` health (severity warning). Its resource is the bay's
-`id`. See [alerts](../server/alerting-fleet-config.md#alerts).
+`id`. See [alerts](../server/alerts.md).
 
 The metrics are `sysmon_drive_slots_available`, plus these series labelled by
 `slot` (the `id`):
