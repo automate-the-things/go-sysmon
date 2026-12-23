@@ -119,9 +119,10 @@ fleet:
 #   batch_size: 1000
 #   timeout_ms: 10000
 #
-#   # Deployment labels. A name go-sysmon already uses (instance, job, device,
-#   # interface, resource, gpu, core, source, array, level, rule, severity,
-#   # category) is rejected at load: Prometheus refuses duplicate labels.
+#   # Deployment labels. A name go-sysmon already uses (instance, job, array,
+#   # category, core, device, gpu, interface, level, npu, package, resource,
+#   # rule, serial, severity, slot, source, volume) is rejected at load:
+#   # Prometheus refuses duplicate labels.
 #   external_labels:
 #     site: rack_3
 #

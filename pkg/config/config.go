@@ -791,9 +791,11 @@ var reservedLabels = map[string]bool{
 	"package":   true,
 	"resource":  true,
 	"rule":      true,
+	"serial":    true,
 	"severity":  true,
 	"slot":      true,
 	"source":    true,
+	"volume":    true,
 }
 
 // ReservedLabelNames returns the label names an external label may not use.

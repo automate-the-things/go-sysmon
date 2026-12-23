@@ -1381,8 +1381,9 @@ relabelled in the fleet view is relabelled in its history too — and the peer
 entry naming it on an aggregator must be renamed with it (see *A peer's name is
 its fleet-wide identity*). `external_labels`
 adds what only a deployment knows. A name that collides with one go-sysmon sets
-itself — `instance`, `job`, or any label its metrics carry (`device`,
-`interface`, `resource`, `gpu`, …) — is **rejected at load** rather than
+itself (`instance`, `job`, `array`, `category`, `core`, `device`, `gpu`,
+`interface`, `level`, `npu`, `package`, `resource`, `rule`, `serial`,
+`severity`, `slot`, `source`, `volume`) is **rejected at load** rather than
 ignored: a series carrying a label twice is refused by Prometheus, and it
 refuses the whole write request with it, so one such entry would silently stop
 the node's entire history.

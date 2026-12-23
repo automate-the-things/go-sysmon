@@ -468,7 +468,7 @@ func TestConfig_ReservedLabelNamesAreListedInOrder(t *testing.T) {
 	if !sort.StringsAreSorted(names) {
 		t.Errorf("ReservedLabelNames() = %v, want sorted", names)
 	}
-	for _, want := range []string{"severity", "source", "resource"} {
+	for _, want := range []string{"severity", "source", "resource", "serial", "volume"} {
 		if !slices.Contains(names, want) {
 			t.Errorf("ReservedLabelNames() = %v, missing %q", names, want)
 		}

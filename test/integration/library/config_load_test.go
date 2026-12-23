@@ -56,6 +56,8 @@ func TestConfigLoad_RefusesTheFilesAnOperatorGetsWrong(t *testing.T) {
 		{"an external label Prometheus reserves", "prometheus:\n  external_labels:\n    __name__: x\n", asA[*config.PrometheusLabelError]},
 		{"an external label that is not a label name", "prometheus:\n  external_labels:\n    \"my-site\": x\n", asA[*config.PrometheusLabelError]},
 		{"an external label go-sysmon sets itself", "prometheus:\n  external_labels:\n    instance: x\n", asA[*config.PrometheusLabelError]},
+		{"an external label a drive's series carries", "prometheus:\n  external_labels:\n    serial: x\n", asA[*config.PrometheusLabelError]},
+		{"an external label a member drive's series carries", "prometheus:\n  external_labels:\n    volume: x\n", asA[*config.PrometheusLabelError]},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
