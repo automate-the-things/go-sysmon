@@ -50,6 +50,7 @@ Runs as infrastructure and aggregates a fleet of hosts.
 - **ci-pipeline** — CI runs without the host Docker socket — [#107](../../issues/107) — done
 - **project-docs** — roadmap lists the RC milestone — [v0.3.0-rc.1](../../releases/tag/v0.3.0-rc.1) — done
 - **project-docs** — the project carries docs/SPEC.md, an agreeing ROADMAP.md and a feature folder per feature — [#109](../../issues/109) — done
+- **docs-match-main** — the SPEC, feature folders, README, API and SDK reference and operator guides describe what main does today — [#154](../../issues/154) — done
 
 ## Now
 
@@ -57,9 +58,8 @@ Runs as infrastructure and aggregates a fleet of hosts.
 
 ## Later
 
-- **sbom** — signed CycloneDX SBOM per released artifact; licence check on every PR against an allowlist — [#149](../../issues/149) — open
 - **release-signing** — release artifacts are signed; deferred, off the RC milestone — [#152](../../issues/152) — open
-- **docs-match-main** — the SPEC, feature folders, README, API and SDK reference and operator guides describe what main does today — [#154](../../issues/154) — open
+- **sbom** — signed CycloneDX SBOM per released artifact; licence check on every PR against an allowlist — [#149](../../issues/149) — open
 - **service-checks** — service checks as scoped in the issue — [#135](../../issues/135) — open
 
 ## Future
