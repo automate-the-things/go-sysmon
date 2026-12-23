@@ -1,6 +1,6 @@
 # Remote deployment — implementation contract
 
-> **Status: NORMATIVE** · Scope: `scripts/deploy.sh`, `deploy/go-sysmon.service`, `deploy/sysmon.env.example` · Last verified: 2026-08-19
+> **Status: NORMATIVE** · Scope: `scripts/deploy.sh`, `deploy/go-sysmon.service`, `deploy/sysmon.env.example` · Last verified: 2026-12-23
 > Conflicts with this document are defects. Fix them here first.
 
 This feature has no Go surface. It is a shell script, a systemd unit and an
@@ -14,7 +14,7 @@ this feature, and no Go identifier exists to call. The entry points are:
 | Entry point | Invoked as |
 |---|---|
 | `make deploy` | `make deploy HOST=<host> [USER=<user>] [...]` |
-| `scripts/deploy.sh` | `HOST=<host> [USER=<user>] bash scripts/deploy.sh` |
+| `scripts/deploy.sh` | `HOST=<host> [SSH_USER=<user>] bash scripts/deploy.sh` |
 
 `make deploy` depends on `build-server`, so the binary is always rebuilt from
 the working tree before it ships. Running the script directly does not build;
@@ -24,12 +24,13 @@ it requires `bin/sysmon-server` to exist and exits 2 if it does not.
 
 Every knob is an environment variable. The Makefile passes its variables through
 to the script, so `make deploy VAR=x` and `VAR=x bash scripts/deploy.sh` are
-equivalent.
+equivalent. The one exception is the SSH account: `make` takes it as `USER` and
+passes it on as `SSH_USER`, the only name the script reads.
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `HOST` | *(required)* | Target hostname or address |
-| `USER` / `SSH_USER` | `$USER` | SSH account on the target |
+| `USER` (make), `SSH_USER` (script) | `$USER` (make), unset (script) | SSH account on the target |
 | `CONF_DIR` | `/etc/go-sysmon` | Where `sysmon.env` is installed |
 | `BIN_DIR` | `/usr/local/bin` | Where `sysmon-server` is installed |
 | `SVC_USER` | `sysmon` | Service account, created if absent |
@@ -44,10 +45,14 @@ equivalent.
 by `sed` when they differ from the shipped defaults, so the unit always points at
 the paths the deploy actually wrote.
 
-Runtime configuration is separate and lives in `sysmon.env` on the target:
+Runtime configuration is separate. `sysmon.env` on the target holds
 `SYSMON_ADDR`, `SYSMON_INTERVAL`, `SYSMON_LOG_LEVEL`. The unit declares the same
 three as `Environment=` defaults *before* reading the file, so commenting a line
-out falls back to a working value instead of passing an empty flag.
+out falls back to a working value instead of passing an empty flag. The unit
+passes all three as flags, which outrank `sysmon.yaml`, so `server.addr` and
+`server.interval_ms` there have no effect under this unit. Everything else is in
+`/etc/go-sysmon/sysmon.yaml`, which the deploy never writes; see
+[configuration](../server/configuration.md).
 
 **Precedence, first deploy:** `SYSMON_ADDR` from the command line → shipped
 default in `sysmon.env.example`.
@@ -75,15 +80,18 @@ than changing it.
 6. **Nothing is written outside `BIN_DIR`, `CONF_DIR`, the unit path and a
    `mktemp -d` staging directory**, and the staging directory is removed by an
    `EXIT` trap whether the script succeeds or fails.
-7. **The service starts as an unprivileged account with an empty capability
-   set.** See [architecture.md](architecture.md), "Privileges", for what that
-   costs and why it costs nothing worth having.
+7. **The service runs as an unprivileged account with exactly two capabilities**,
+   `CAP_SYS_ADMIN` and `CAP_DAC_OVERRIDE`, in both the ambient and the bounding
+   set, plus the `disk` group. See
+   [Privileges](architecture.md#privileges) for what each one opens and why
+   `CAP_SYS_RAWIO` is withheld.
 
 ## Failure semantics
 
 The script is `set -euo pipefail`, and every remote step is followed by
 `|| fail "..."` naming the cause. It **fails closed**: there is no step that
-warns and continues after a write it could not complete.
+warns and continues after a write it could not complete. The final HTTP check and
+the `doctor` report write nothing and are advisory.
 
 | Exit | Condition |
 |---|---|
@@ -98,6 +106,7 @@ Preflight failures happen before anything is written to the target:
 | `ssh <target> true` | Key auth broken (BatchMode is on, so this is never a password prompt) |
 | `uname -m` is `x86_64` | Architecture mismatch |
 | `systemctl` present | Not a systemd host |
+| `install` present | No coreutils `install(1)` |
 | glibc comparison | Binary needs a newer glibc than the target has |
 | port free, or held by our own unit | A different service already on the port |
 
@@ -120,7 +129,8 @@ miss:
    race.
 3. **The dashboard answers HTTP on the loopback** — catches a process that is
    alive but not serving. This one is advisory: it is expected to fail when
-   `SYSMON_ADDR` binds a single non-loopback address, so it downgrades to a note.
+   `SYSMON_ADDR` binds a single non-loopback address or the server speaks HTTPS,
+   so it downgrades to a note.
 
 ## Resource footprint
 
@@ -142,13 +152,13 @@ file-backed pages of the binary are charged elsewhere. Memory is roughly flat in
 the poll rate; CPU is roughly linear in it.
 
 - **Read `nr_throttled`, not an average.** Collection is bursty: every fifth
-  tick can use more than one core for seconds. A hard `CPUQuota` freezes the
+  tick also runs the medium-tier collectors, and every thirtieth the slow tier. A hard `CPUQuota` freezes the
   cgroup mid-burst, which stalls the Go GC and the listener (#65), so the unit
   uses `CPUWeight`.
 - **Read `MemoryHigh` and `MemoryMax` as one setting.** The kernel enforces
   `max` first, so a watermark at or above the hard limit is unreachable and
-  `memory.events` `high` reads zero. `sysmon doctor` reports the pair as
-  degraded when `high >= max`.
+  `memory.events` `high` reads zero. `sysmon-server doctor` reports the pair as
+  degraded when `high >= max`, for the cgroup `doctor` itself runs in.
 
 **`GOMEMLIMIT` is not configured anywhere.** The service derives it from the
 cgroup watermark at startup (`pkg/memlimit`, 90% of the ceiling) and logs what
@@ -188,9 +198,10 @@ non-zero on hardware that reports it.
 
 ## Observability
 
-The service logs to the journal under the `sysmon` syslog identifier; there are
-no metrics and no audit records. A healthy start is **8 journal lines** and then
-silence — the startup banner, the environment-check warnings for whatever this
+The service logs to the journal under the `sysmon` syslog identifier. Metrics are
+the server's `GET /metrics` ([API reference](../server/api.md)); the deployment
+adds none of its own, and there are no audit records. A healthy start logs a few
+lines and then nothing: the startup banner, the environment-check warnings for whatever this
 host cannot see, and any once-per-run collector warnings. Steady-state logging at
 `info` is zero lines per cycle by design; every permanent condition goes through
 the collector's `warnOnce` helper.
