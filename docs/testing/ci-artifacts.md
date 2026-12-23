@@ -1,10 +1,10 @@
 # CI failure artifacts
 
-> **Status: REFERENCE** · Last verified: 2026-11-23
+> **Status: REFERENCE** · Last verified: 2026-12-23
 > As-built description of the artifacts CI keeps on failure.
 
-When a CI job fails, it uploads what it knows about the failure as an artifact
-(#225). Every artifact is kept for 7 days.
+When a job in `ci.yml` or `desktop.yml` fails, it uploads what it knows about
+the failure as an artifact (#225). Each of these artifacts is kept for 7 days.
 
 | Artifact | Job | Workflow | What is in it |
 |---|---|---|---|
@@ -14,8 +14,8 @@ When a CI job fails, it uploads what it knows about the failure as an artifact
 | `integration-test-logs` | Integration Tests | `ci.yml` | `integration.log`, the containerised suite's output |
 | `desktop-session-logs` | Cinnamon Applet (real session) | `desktop.yml` | `cinnamon.log`, `xorg.log`, `system-bus.log`, `udisksd.log`, and the runner's own output as `run.log` ([desktop testing](desktop.md#the-sessions-logs)) |
 
-Two success-path artifacts, `coverage` and `binaries`, are uploaded by every
-run of their jobs.
+Two more artifacts, `coverage` and `binaries`, are uploaded when their jobs'
+earlier steps pass, and are also kept for 7 days.
 
 ## Where the files come from
 
@@ -43,6 +43,7 @@ Open a trace with `npx playwright show-trace trace.zip` from
 
 ## The upload action
 
-Every upload uses the same `actions/upload-artifact` release, pinned like every
-other action and kept at its latest major by `make check-latest`
-([toolchain](toolchain.md)).
+`ci.yml`, `desktop.yml` and `release.yml` use `actions/upload-artifact` at the
+same major version, which `make check-latest` keeps at the latest one
+([toolchain](toolchain.md)). The code review workflows pin the action by
+commit SHA instead.

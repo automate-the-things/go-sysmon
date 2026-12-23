@@ -1,11 +1,12 @@
 # Monitor architecture
 
-> **Status: REFERENCE** · Last verified: 2026-10-09
-> As-built description of the monitor package.
+> **Status: NORMATIVE** · Scope: `pkg/monitor` · Last verified: 2026-12-23
+> Conflicts with this document are defects. Fix them here first.
 
 `pkg/monitor` sits between the collector and everything that wants data — the
-web server, the GUI, the tray, the CLI's refresh mode. It polls on an interval
-and hands each snapshot to every subscriber.
+web server, the GUI and the tray. It polls on an interval and hands each
+snapshot to every subscriber. The CLI's `--refresh` reads the collector
+directly.
 
 The point of the layer is that collection happens once regardless of how many
 consumers there are. Five browser tabs on the dashboard produce one poll, not
@@ -94,8 +95,7 @@ Clients may pick 500ms, 1s, 5s, 10s, 15s, 30s or 60s via POST
   one before it, swapped as a pair so a reader never mixes two ticks
 - `intervalCh` — buffered channel with replace-on-full
 - `mu` — guards the start/stop lifecycle, because "is it running" and "cancel
-  the context" have to move together; an early version raced there and could
-  call a nil cancel func
+  the context" have to move together
 - `pubMu` — serialises publishing: a new collection, and a re-decoration of the
   published one by `SetDecorator` or `Restamp`. Collection runs outside it, so
   a hung collector never blocks a rename

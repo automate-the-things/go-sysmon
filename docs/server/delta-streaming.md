@@ -1,64 +1,20 @@
 # Delta streaming
 
-> **Status: NORMATIVE** · Scope: the delta frames on `GET /api/events` · Last verified: 2026-10-09
+> **Status: NORMATIVE** · Scope: the delta frames on `GET /api/events` · Last verified: 2026-12-23
 > Conflicts with this document are defects. Fix them here first.
 
 `GET /api/events?deltas=1` sends what changed instead of a whole snapshot.
 
 A snapshot of a busy host is around 200–270 kB of JSON. About three quarters of
 it is the process list, and most of the rest is hardware description that never
-changes: CPU flags, DIMM part numbers, disk models, interface addresses. The
-original stream encoded all of it separately for every connection on every tick.
-
-## What it saves
-
-A 24-core host with about 1000 processes, ten seconds of stream per client:
-
-| | uncompressed | gzipped |
-|---|---|---|
-| `GET /api/events` | 3.75 MB | 318 kB |
-| `GET /api/events?deltas=1` | 551 kB | 71 kB |
-
-On a synthetic snapshot where one process gets busy and the list rotates —
-which is what a tick looks like, since the list is ordered by CPU usage:
-
-| processes | full | delta |
-|---|---|---|
-| 150 | 40 kB | 2.0 kB (5.0%) |
-| 1000 | 202 kB | 7.1 kB (3.5%) |
-
-## What it costs
-
-Per tick, on the same host (`go test ./pkg/server -bench BenchmarkFrame`):
-
-| | |
-|---|---|
-| old protocol, per gzip client | 0.71 ms |
-| old protocol, per plain client | 0.30 ms |
-| new protocol, per gzip client | 0.006 ms |
-| new protocol, once for everyone | 4.7 ms (1000 processes), 1.0 ms (150) |
-
-The diff is computed once and the same bytes go to every client, so the server's
-cost stops growing with the number of connections — but it is **not free below
-that point**. The break-even is around six concurrent dashboards: with fewer,
-the diff costs more CPU than the per-client encoding it replaces.
-
-That is worth stating plainly rather than claiming a saving that is not there.
-In context it is a small number either way: collecting a snapshot on the same
-host costs over a full core-second per ten seconds, so 4.7 ms per tick is noise
-beside it. The bytes are the real prize, and those are saved unconditionally —
-which is what matters to a browser reaching the dashboard over a VPN.
-
-The cost is also only paid while someone is watching. The hub subscribes to the
-monitor on the first delta client and stops when the last one disconnects.
+changes: CPU flags, DIMM part numbers, disk models, interface addresses. The diff is computed once per tick and the same bytes go to every client. It
+runs only while someone is watching: the hub subscribes to the monitor on the
+first delta client and stops when the last one disconnects.
 
 ## The protocol
 
-Two protocols share the endpoint. **Without the parameter nothing has changed**:
-`event: snapshot`, payload the bare snapshot, exactly as documented before. Any
-client written against that keeps working.
-
-With `?deltas=1` the client declares it can apply patches:
+Two protocols share the endpoint. Without the parameter the stream carries
+`event: snapshot`, whose payload is the bare snapshot. With `?deltas=1` the client declares it can apply patches:
 
 ```
 event: full
@@ -88,28 +44,21 @@ A patch applies to exactly one frame: the one before it. The server sends a
 - after a frame that client missed, which the server knows because it tracks
   what it wrote to each connection;
 - every 60 frames regardless, so a copy that has drifted for a reason nobody
-  predicted is corrected within a minute rather than staying wrong for as long
-  as the tab is open.
+  predicted is corrected.
 
 The client checks too. A gap in the sequence, a patch that does not fit what it
 holds, a patch arriving with no snapshot to apply it to, **or a frame that is
 not a frame** all cause it to drop the stream and reopen — which begins with a
 whole snapshot.
 
-That last one is easy to leave out. `JSON.parse(data) as FullFrame` is a promise
-to the compiler and not a check: it cannot fail at runtime, so `null`, a number,
-`{}` or an envelope with no payload are all accepted, assigned to the rendered
-state, and reported as connected and current. That is this protocol's own
-failure arriving through the one door that was not looking — not a stale
-reading, but no reading at all, presented as live truth. The client validates
+`JSON.parse(data) as FullFrame` checks nothing at runtime: `null`, a number,
+`{}` or an envelope with no payload all pass it. So the client validates
 the envelope strictly and checks that the payload is a measurement (it has a
 timestamp and a host) before trusting any of it.
 
-**The bar this meets: a missed frame never leaves stale values rendering as
-current.** That is the failure class of a frozen peer reading — a number that
-looks measured and live and is neither. Applying a patch across a gap is worse
-than useless, because it produces a snapshot that never existed on the server
-and looks entirely plausible. So it is refused, and refusing is loud: the
+**A missed frame never leaves stale values rendering as current.** Applying a
+patch across a gap produces a snapshot that never existed on the server and
+looks plausible, so it is refused: the
 applier throws rather than merging what it can, and the transport resyncs.
 
 ## The patch format
@@ -161,10 +110,7 @@ never as a survivor changing its key.
 
 An element in `n` must **be** the element it is filed under: its own key field
 has to render to the identity it is placed at, and that identity must not
-already be in the array. Its position is a claim, and nothing checked the claim
-against the element — `{"ord":["2"],"n":{"2":{"pid":999}}}` placed an element
-whose identity is 999 under the key 2 and reported the frame applied, leaving
-the receiver holding an array the sender does not have.
+already be in the array. `{"ord":["2"],"n":{"2":{"pid":999}}}` is refused.
 
 `ord` is the authoritative membership when present: anything not named in it is
 gone. It is sent only when the order changed — which, since adding or removing
@@ -173,21 +119,16 @@ an element changes it too, means it is present whenever membership did.
 **`"ord": []` and no `ord` at all are different frames.** The first says the
 array is now empty; the second says its membership did not change. They differ
 by one pair of brackets and by the whole meaning of the frame, which is why
-`KeyedPatch.Order` is a `*[]string` on the Go side rather than a slice with
-`omitempty` — as a slice the two encoded identically, the last process exiting
-was sent as "nothing changed about membership", and every receiver went on
-rendering a process that had gone. Both fixtures cover it, and there is a
-property test over three thousand random keyed arrays, membership included,
-that applies each patch **through the wire** rather than in memory. The
-original property test did encode; it never produced a keyed patch at all,
-because its field names never sit at a path in `arrayKeys`.
+`KeyedPatch.Order` is a `*[]string` on the Go side: a slice with `omitempty`
+would encode both the same way. Both fixtures cover it, and a property test
+applies random keyed-array patches through the wire encoding, membership
+included.
 
 ### Why identity rather than position
 
 The process list is ordered by CPU usage and reorders on almost every tick.
-Matched by position, a rotation makes every surviving process look changed: on
-the 1000-process fixture above that is the difference between a 7 kB delta and a
-60 kB one. `arrayKeys` in `pkg/delta/delta.go` names the identity field for each
+Matched by position, a rotation makes every surviving process look changed.
+`arrayKeys` in `pkg/delta/delta.go` names the identity field for each
 array — `pid`, `name`, `index`, `id` — and everything else falls back to
 position, then to wholesale replacement. Those fallbacks are always correct; the
 table only decides how small the result is.
@@ -214,14 +155,8 @@ the `null`.
 through `?? []`. The server never sends `null` for any list (#151, see
 [the types reference](../types/reference.md#lists-are-never-null)), and a patch
 that empties a list describes it as `[]`: an empty keyed order, or a
-replacement with `[]`. The leniency is now unused rather than necessary.
-
-The shape is three dotted-path tables, **derived from the `Snapshot` type**
-rather than from the fields anyone happened to think of. That distinction is
-the lesson of this section: it was built by enumeration — the top level, then
-`sensors`, then `memory.dimms` and the virtualization lists — and each round
-was correct and short, because each listed what was in front of it. Reading the
-type gives the whole set at once.
+replacement with `[]`. 
+The shape is three dotted-path tables, derived from the `Snapshot` type.
 
 | Table | Rule |
 |---|---|
@@ -229,29 +164,10 @@ type gives the whole set at once.
 | required arrays | `cpus`, `disks`, `networks` — must BE arrays; the store spreads and reduces them with no guard at all |
 | arrays | must be arrays **when present**; null and absent pass |
 
-Null passes because a nil Go slice marshals to `null`, so a machine with no
-GPU, no fans and no alerts firing sends `null` for all three. Presence is what
-every call site already checks and it is not the same thing: `"x" != null` is
-true, `"x".length > 0` is true, and then `.map()` throws.
-
-**What this does not establish.** The validator checks the snapshot's *shape*
-— that every section and list the page walks is the kind of thing it expects.
-It does not descend into array elements, so it says nothing about the values
-inside one, and that gap is not benign: `{"bytes_sent_rate": "x"}` passes,
-coerces through arithmetic rather than throwing, and renders as a number or a
-`NaN` while the page reports itself connected and current. The cases that do
-throw only throw once the panel holding them is rendered, so a frame can be
-presented as current from another tab. A delta can rewrite a single element, so
-this is reachable frame by frame.
-
-The guarantee is therefore narrower than "renderable": an accepted frame has
-the **container shape** the page walks — the sections are objects and the lists
-are lists. Whether it renders, and whether the readings inside those lists are
-the right type, are both unchecked. Closing that means element-level validation, and
-doing it by hand means restating the whole recursive `Snapshot` type in a second
-dialect, a copy whose own drift refuses *every* frame and blanks the dashboard
-the moment a field is added on the Go side and missed here. Generating the
-schema from the Go types has neither problem and is tracked as **#38**.
+**The check covers containers, not elements.** An accepted frame has the shape
+the page walks: the sections are objects and the lists are lists. The type of a
+value inside a list element is not checked. Generating the whole schema from
+the Go types is tracked as #38.
 
 `sensors.psi` is the one section allowed to be missing entirely — a kernel
 without pressure-stall information does not report it and the page guards for
@@ -264,112 +180,47 @@ when something the UI already reads is renamed or removed — at which point the
 client is broken either way and failing loudly is the better outcome.
 
 **A connecting client is given the newest frame, and nothing older behind it.**
-`subscribe()` starts queueing immediately, so between registering and reaching
-its loop a handler can accumulate frames — and the cache holds the newest of
-them. Sending the cache and then draining normally delivered seq 12 and then
-seq 11, and a client renders a `full` frame whatever sequence it carries,
-because it has to: a periodic resync arrives at an arbitrary one. So the
-dashboard stepped *backwards* to an older reading and presented it as current.
-The queue is therefore drained before the cache is read — safe in that order,
-and only in that order, because `fanOut` stores the cache before it queues, so
-nothing newer than the replacement can be discarded.
+`subscribe()` starts queueing immediately, so the handler drains its queue
+before it reads the cached frame. `fanOut` stores the cache before it queues,
+so in that order nothing newer than the cached frame is discarded, and the
+client never steps back to an older reading.
 
 ## When the monitor is gone
 
 A stopped monitor still answers `Snapshot()` with the last thing it collected,
-and still hands out subscriptions that nothing will ever write to or close. The
-delta hub restarts on demand, so without a check a client connecting after
-shutdown would be sent that cached reading as live. **Both protocols on the
-endpoint make that check** — the delta path and the legacy `snapshot` one,
-which does not go through the hub. A fresh run checks `Monitor.Running()`
-after subscribing and closes its subscribers instead, so the stream ends and the
-dashboard reconnects on its backoff showing the last reading labelled
-disconnected.
+and still hands out subscriptions that nothing will write to. Both protocols
+therefore check that the monitor is collecting before they serve a client. When
+it is not, the stream ends, and the dashboard reconnects on its backoff showing
+the last reading labelled disconnected.
 
-The cached frame is the other half. A connecting client is served the last
-published frame before anything else arrives, so that it is not blank between
-ticks — and that cache outlives the run that produced it. It was cleared only
-when the last subscriber left, so while one dashboard stayed attached after a
-stop, a second one connecting alongside it was sent that pre-stop frame as a
-`full`, rendered it, marked it current, and then received `bye`. The run now
-clears the cache before it closes anyone, and the handler will not serve it
-while the monitor is not collecting: the first closes the ordinary case, the
-second closes the window between a run ending and the clear landing.
+A connecting delta client is served the cached frame only when all of these
+hold; otherwise it waits for the next frame, which reaches it whole:
 
-The cache is also stamped with the **monitor** run that produced it
-(`Monitor.Generation()`), and refused when that is not the current one.
-`Running()` alone is not enough: a stop followed by a start makes it true again
-immediately, while the hub's publishing loop may not yet have noticed its
-subscription closed, and the frame still sitting there is then from before the
-gap — for a service restarted after an hour, an hour old. The hub's own run
-counter does not work here either, because in that window its run has not
-turned over. The generation has to come from the thing that actually restarted.
+- the monitor is running;
+- the frame belongs to the monitor's current run. Each run has a number
+  (`Monitor.Generation()`), and a frame carries the number of the run that
+  collected it, so a stop followed by a start cannot serve a reading from
+  before the gap;
+- the frame encodes the monitor's current reading (`Monitor.Snapshot()`). A
+  rename publishes a restamped reading, and the cache may be one behind it.
 
-The cache must also still be the monitor's **current** reading. The hub hears
-of a publication only when its loop takes it off the subscription, so the
-monitor can be one reading ahead of the cache. A rename shows it: the restamp
-lands in the monitor before `Reload` returns, and a client connecting straight
-afterwards was sent the cached frame with the old node name while
-`/api/snapshot` already served the new one. Each frame records the reading it
-encodes, and a cached frame whose reading is no longer `Monitor.Snapshot()` is
-not served. The client is already subscribed, so the frame that replaces it
-reaches it next, whole.
+The hub clears its cache before it closes its subscribers, and `Monitor.Start`
+discards the previous run's snapshot. A frame whose run ended before it was
+published is dropped: its sequence number has been used, so every client is
+behind and the next frame reaches them as a whole snapshot.
 
-Stamping alone would still not be enough. A fresh run publishes
-`Monitor.Snapshot()` as its first frame, so that a client connecting between
-ticks is not blank — and after a restart that was the *previous* run's
-collection, stamped with the new generation and served as current. `Start` now
-discards it: a run that has collected nothing has no latest snapshot. The
-reading is still readable while the monitor is stopped, which is the deliberate
-half of that behaviour; it simply does not survive into the next run.
-
-Finally, the generation travels **with the collection** rather than being read
-when the frame is built. A stop and a start can complete between the hub
-dequeuing a snapshot and publishing it, and stamping at that point would give a
-measurement from the previous run the current run's number — which is exactly
-the mark that says it can be trusted. A frame whose run has ended is dropped
-instead. The sequence has already advanced, so every client is behind and the
-next frame reaches them as a whole snapshot: a gap, which is always preferable
-to a reading from before the restart.
-
-The generation is read *before* the loop waits for a collection, not after one
-arrives, so the comparison can only ever be conservative — a restart while the
-loop is blocked makes the number stale and costs a tick, where reading it
-afterwards would stamp an old measurement with the new run's number.
-
-**What is not guaranteed on either protocol**, and cannot be: a frame that was
-current when it was published can still reach a socket after the monitor has
-stopped. Every check here is a check-then-write, and the two are separate
-operations — the handler can find the subscription open, be descheduled, and
-resume after the stop has completed. Closing that would mean synchronising a
-network write with the monitor's shutdown, which lets one slow client hold up
-the stop. The staleness there is
-bounded by the write itself and is corrected immediately — the `bye` follows on
-the same connection, and the dashboard marks itself disconnected. That is a
-different thing from the defect this section describes, which was a reading
-from a stop that had *already completed*, served to a client that then received
-nothing but keepalives.
+A frame that was current when it was published can still reach a socket just
+after the monitor stops, because the check and the write are separate
+operations. The `bye` follows on the same connection.
 
 ## Both windows get the same stream
 
-The browser and the desktop window run the same Svelte application, and both now
-receive the same protocol through the hub (#29). On a ten-node fleet host:
-
-```
-event full :  1 frame  , 367,126 bytes
-event delta:  6 frames , avg 7,842 bytes, max 30,943
-```
-
-**A delta averages 47x smaller than the snapshot it replaces.** At a 500ms
-interval that is roughly 734 KB/s against 16 KB/s, for identical information, on
-the same machine.
+The browser and the desktop window run the same Svelte application and receive
+the same protocol through the hub (#29).
 
 `server.DeltaStream` is the hub without HTTP: `Run(ctx, emit)` delivers `full`
 and `delta` frames to any caller, and the desktop binding emits them as
-`sysmon:full` and `sysmon:delta`. The names differ from the old
-`sysmon:snapshot` deliberately -- a frontend and a binding that disagree about
-the protocol fail at once rather than parsing an envelope as a snapshot and
-rendering a page of undefined values.
+`sysmon:full` and `sysmon:delta`.
 
 **Recovery differs because the transports differ.** A browser that cannot apply
 a frame reopens the socket, and a new connection begins with a whole snapshot.
@@ -378,9 +229,6 @@ The desktop has no socket to reopen, so the frontend calls
 Resync returns at once and hands off on its own goroutine: the new stream
 starts only once the old one has exited and released the stream flag, however
 long an in-flight emit takes, so the window is never left without a stream.
-Without that, a window that lost its place would go on applying patches to a
-snapshot the server never sent it -- drifting silently instead of failing, which
-is the one thing this protocol exists to prevent.
 
 The sequencing itself is not duplicated. `clientStream` in `pkg/server` holds
 one client's position and answers "what does this client get next" for both
@@ -395,7 +243,7 @@ and nothing in either language connects them. A disagreement would not fail
 anything: the server would go on sending correct patches and the dashboard would
 go on rendering something subtly wrong, indefinitely.
 
-Both are run against two committed fixtures, generated by the Go side and read
+Both are run against three committed fixtures, generated by the Go side and read
 by `tests/delta.spec.ts`. A change to the format has to be made in both places,
 or one of them fails.
 
@@ -415,16 +263,9 @@ go test ./pkg/delta -run TestAcceptedFixture -update    # regenerate accepted.js
 differ produces. The wire is not the differ: `accepted.json` is where a frame
 some other sender could emit is pinned to one answer.
 
-The refusal fixture was added after the two halves drifted in exactly the way
-this section warns about. The browser refused a keyed patch naming an element
-the array does not contain; Go applied it, returned the unchanged tree and
-reported success — an element silently keeping a value the server had changed,
-which is a stale reading rendered as current. Both sides were passing their own
-tests, because the positive cases were shared and the refusals were written
-twice by hand. Every case in `refusals.json` is proved to fail in Go before it
-is written out, so the fixture can never ask the browser to reject something the
-server accepts.
+Every case in `refusals.json` is proved to fail in Go before it is written
+out, so the fixture never asks the browser to reject something the server
+accepts.
 
 `pkg/delta` also has a property test: three thousand random trees, randomly
-mutated, each of which must survive diff-encode-decode-apply unchanged. It is
-what found the null-replacement bug above.
+mutated, each of which must survive diff-encode-decode-apply unchanged.

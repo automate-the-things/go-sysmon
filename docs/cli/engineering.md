@@ -1,6 +1,6 @@
 # CLI — implementation contract
 
-> **Status: NORMATIVE** · Scope: `cmd/sysmon`, `pkg/cli` · Last verified: 2026-10-09
+> **Status: NORMATIVE** · Scope: `cmd/sysmon`, `pkg/cli` · Last verified: 2026-12-23
 > Conflicts with this document are defects. Fix them here first.
 
 Design and the rendering split are in [architecture.md](architecture.md); this
@@ -12,9 +12,10 @@ page is the contract a change must keep.
 `pkg/cli`, whose render functions all have the shape
 `func(w io.Writer, snap *types.Snapshot) error`: `RenderOverview`, `RenderHost`,
 `RenderCPU`, `RenderMemory`, `RenderStorage`, `RenderNetwork`, `RenderGPU`,
-`RenderContainers`, `RenderVMs`, `RenderImages` (list in
-[architecture.md](architecture.md)). Formatting helpers in `pkg/cli/format.go`
-are unexported.
+`RenderNPU`, `RenderContainers`, `RenderVMs`, `RenderImages` (list in
+[architecture.md](architecture.md)). The exported formatting
+helpers are `FormatBytes` and `FormatPercent` (`format.go`), and
+`FormatMeanCPUUsage` and `CoreLabel` (`renderer.go`); the rest are unexported.
 
 ## Invariants
 
@@ -49,7 +50,8 @@ Every command exits 0 on success and 1 on error; there are no other exit codes.
 
 ## Configuration
 
-Global flags and the `serve` flags are listed in [cli.md](cli.md). `serve`
+Global flags are listed in [cli.md](cli.md), the `serve` flags in
+[server/cli.md](../server/cli.md#sysmon-serve). `serve`
 reads its defaults from `config.Defaults()` so the flag, the file and the
 environment layers share one copy of each default. Precedence for `serve`
 settings is flag, then `SYSMON_*` environment, then the YAML file

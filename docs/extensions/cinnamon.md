@@ -1,6 +1,6 @@
 # Cinnamon panel applet
 
-> **Status: REFERENCE** · Last verified: 2026-10-09
+> **Status: REFERENCE** · Last verified: 2026-12-23
 > As-built description of the Cinnamon panel applet.
 
 Per-core bars and gauges drawn straight onto the Cinnamon panel, with the full
@@ -113,10 +113,7 @@ file after the UUID rather than the numeric instance id.
    before it opens: in `open()`, before Cinnamon sizes and positions it, which
    covers a click, the keyboard and the menu manager alike. Rows are updated
    in place, so an unchanged row is not touched and items are only created or
-   destroyed when a section grows or shrinks. Rebuilding every row on every
-   snapshot cost about 59 ms of the compositor thread per snapshot with the
-   popup closed and 123 ms with every section open; it is now 0.4 ms and
-   2 ms (#233).
+   destroyed when a section grows or shrinks (#233).
 4. The drawing area sizes itself to whichever gauges are enabled.
 5. Left-clicking opens the popup; the last item launches the `sysmon` GUI.
 
@@ -129,7 +126,8 @@ If the stream drops — server restart, suspend, network blip — the applet
 reconnects, starting from the delay the server advertised in its `retry` field
 and doubling up to 30 seconds. The backoff resets when data actually arrives,
 not merely when a connection is accepted: a server that accepts and immediately
-closes would otherwise be retried every three seconds forever.
+closes would otherwise be retried at the first delay forever. Without a
+`retry` field the first delay is three seconds.
 
 Only one reconnect timer runs at a time. An `event: bye` means the monitor
 stopped deliberately, and the applet says so rather than pretending the link is
@@ -167,7 +165,7 @@ picture.
 
 ```bash
 make test-extensions          # tiers 1 and 2: fast, hermetic, part of make ci
-make test-extensions-desktop  # tier 3: real Cinnamon in a container, nightly
+make test-extensions-desktop  # tier 3: real Cinnamon in a container
 ```
 
 ## Working on it

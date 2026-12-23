@@ -1,6 +1,6 @@
 # Staying on the latest toolchain
 
-> **Status: NORMATIVE** · Scope: Go and tool versions · Last verified: 2026-11-23
+> **Status: NORMATIVE** · Scope: Go and tool versions · Last verified: 2026-12-23
 > Conflicts with this document are defects. Fix them here first.
 
 go-sysmon uses the latest stable release of everything
@@ -25,8 +25,8 @@ workflow acts on the second.
 | Hosted runners | `HOSTED_RUNNER_RELEASE` in the `Makefile` | none | every `ubuntu-NN.NN[-arm]` label in a workflow |
 | Actions | each `uses:` ref | the runner | none: every ref is checked on its own |
 
-Every pin names one exact release (`1.27.1`, `24.21.0`, `trixie`, `26.04`),
-never a floating one. Node.js is pinned to a patch release, like Go, so the
+Every pin names one exact release (`X.Y.Z` for Go and Node.js, a Debian
+codename, an Ubuntu `YY.MM`), never a floating one. Node.js is pinned to a patch release, like Go, so the
 image and CI build with the same Node.js.
 
 ## check-pins
@@ -50,7 +50,7 @@ image and CI build with the same Node.js.
 
 A floating tag fails, and so do these:
 
-- a tag with no base variant (`golang:1.27.1`), whose Debian release floats
+- a tag with no base variant (`golang:X.Y.Z`), whose Debian release floats
 - a setup step with no version input
 - an expression only a runner can evaluate (`${{ matrix.go }}`)
 
@@ -71,7 +71,7 @@ still on the old release.
 | Hosted runner | the `actions/runner-images` README table, the newest GA `ubuntu-NN.04[-arm]` label of the same architecture | the label is that one |
 | Action | `git ls-remote --tags https://github.com/<owner>/<repo>`, the highest stable `vX.Y.Z` tag | see below |
 
-**Node.js follows LTS, not Current.** Current (26 while 24 is LTS) changes
+**Node.js follows LTS, not Current.** The Current line changes
 incompatibly from one major to the next within months, and Node.js does not
 recommend it for production. The newest LTS line is always the Active one.
 Older LTS lines are in Maintenance, so their releases are never the newest LTS
@@ -85,8 +85,9 @@ and a job asking for one waits forever. check-latest judges the pinned release
 on both architectures, and every label a workflow names.
 
 **Actions keep their pin's form.** This repository pins major tags (`@v7`), as
-the company workflow templates do. The one exception is the template-owned
-`opencode-review.yml`, which pins a commit SHA with a version comment.
+the company workflow templates do. The exceptions are the template-owned
+`code-review.yml`, `code-review-claude.yml` and `codeql.yml`, which pin each
+action by commit SHA with a version comment.
 
 - A major tag is current while the latest release is on its line: `v7` passes
   against `v7.0.1` and fails against `v8.0.0`.
@@ -113,9 +114,9 @@ source that is down, and an answer that is not a version.
 
 Comparison rules, all unit-tested in `internal/pins`:
 
-- Go versions compare with the standard library's `go/version`. `1.27.1` and
-  `go1.27.1` are the same release, a vendor suffix (`go1.27.1-bigcorp`) is
-  ignored, and a bare language version (`1.27`) is behind any `1.27.x`.
+- Go versions compare with the standard library's `go/version`. `X.Y.Z` and
+  `goX.Y.Z` are the same release, a vendor suffix (`goX.Y.Z-bigcorp`) is
+  ignored, and a bare language version (`X.Y`) is behind any `X.Y.Z`.
 - Module, Node.js and action versions compare as semantic versions
   (`golang.org/x/mod/semver`). `v1.7.12` is newer than `v1.7.9`, and build
   metadata does not count in the order.

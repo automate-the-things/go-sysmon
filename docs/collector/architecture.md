@@ -1,6 +1,6 @@
 # Collector architecture
 
-> **Status: REFERENCE** · Last verified: 2026-10-09
+> **Status: NORMATIVE** · Scope: `pkg/collector` · Last verified: 2026-12-23
 > As-built description of the collector package.
 
 `pkg/collector` reads system metrics from the kernel — procfs, sysfs, hwmon and
@@ -203,7 +203,7 @@ fails in a way that reads as "this hardware cannot report".
 |---|---|
 | `DiskInfo.Members` | one entry per drive: serial, model, vendor, enclosure and slot, temperature, whether the **controller** considers it in service, and its own SMART status |
 | `DiskInfo.RAID` | the volume as an array — level, state, degraded, and the member counts — in the same shape an md array uses, so `pkg/alert`, `pkg/metrics` and the fleet roll-up need no second notion of what a RAID array is. **Sync state is left empty: see below** |
-| `DiskInfo.SMARTStatus` | stays `behind_controller`: the volume genuinely has no SMART of its own. The reason now names how many members were read |
+| `DiskInfo.SMARTStatus` | stays `behind_controller`: the volume genuinely has no SMART of its own. The reason names how many members were read |
 | `sysmon_disk_member_*` | **labelled by serial**, not by device ID or slot — see below |
 | the fleet roll-up | members count toward `smart_capable` and `smart_unhealthy` |
 | `pkg/alert` | a failing member raises **`smart_unhealthy`**, the same rule a failing block device raises, and a hot one raises `disk_temp` on the same thresholds |
@@ -599,7 +599,7 @@ gopsutil reads `/etc/lsb-release` when it exists and otherwise **forks
 `/usr/bin/lsb_release`**, a Python script on Debian, which costs tens of
 milliseconds per tick on a host without that file.
 
-`platformInformation` in `host.go` now short-circuits exactly the case where
+`platformInformation` in `host.go` short-circuits exactly the case where
 gopsutil would fork **and** its answer is fully determined by files that can be
 read: no `/etc/lsb-release`, an `lsb_release` binary present, `ID=debian` in
 os-release, and no `raspi-config`. Everything else calls gopsutil unchanged.

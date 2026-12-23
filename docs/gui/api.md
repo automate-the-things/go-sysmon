@@ -1,6 +1,6 @@
 # GUI — API
 
-> **Status: NORMATIVE** · Scope: the Wails binding and events · Last verified: 2026-10-09
+> **Status: NORMATIVE** · Scope: the Wails binding and events · Last verified: 2026-12-23
 > Conflicts with this document are defects. Fix them here first.
 
 The desktop window talks to the Go process over Wails, not HTTP. The server

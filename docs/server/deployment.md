@@ -1,6 +1,6 @@
 # Build and deployment
 
-> **Status: REFERENCE** · Last verified: 2026-10-09
+> **Status: REFERENCE** · Last verified: 2026-12-23
 > As-built description of the build and deployment targets.
 
 The server binary embeds the dashboard, so deploying it is copying one file.
@@ -73,8 +73,7 @@ see [build shapes](../testing/build-shapes.md).
 | `make integration-test`                            | Full suite in the devcontainer (`build/docker/devcontainer`) |
 | `make test-e2e`                                    | Playwright, against a real browser |
 
-The unit suite runs with the race detector because two genuine data races
-shipped undetected while it did not.
+The unit suite runs with the race detector, so a data race fails it.
 
 ### Checking
 
@@ -113,8 +112,7 @@ dashboard. They differ only in what they link.
 | | `bin/sysmon` | `bin/sysmon-server` |
 |---|---|---|
 | Build tags | `desktop,production,webkit2_41,nvml,systray` | `prometheus,nvml` |
-| Shared libraries | 129 (GTK, WebKit, libsoup, …) | 3 (libc, ld.so, vdso) |
-| Size | ~22 MB | ~15 MB |
+| Shared libraries | GTK, WebKit, libsoup and their dependencies | libc and the dynamic loader |
 | Native GUI window | yes | no |
 | CLI and `serve` | yes | yes |
 | Runs headless | **no** | yes |
@@ -148,9 +146,8 @@ bin/sysmon --no-tray        # window, no tray icon
 
 ```bash
 bin/sysmon-server serve --addr :8080                  # every interface
-bin/sysmon-server serve --addr 10.0.0.5:8080          # one interface
+bin/sysmon-server serve --addr 192.0.2.10:8080        # one interface
 bin/sysmon-server serve --addr :8080 --interval 500   # faster polling
-bin/sysmon-server serve --addr :8080                  # image inventory is automatic
 ```
 
 The desktop binary serves the identical dashboard, on a host that has the GUI
@@ -398,11 +395,11 @@ client instead:
 server:
   trusted_proxies:
     - 127.0.0.1/32
-    - 10.20.0.0/16
+    - 198.51.100.0/24
 ```
 
-or `--trusted-proxies 127.0.0.1/32,10.20.0.0/16` (repeatable), or
-`SYSMON_SERVER_TRUSTED_PROXIES=127.0.0.1/32,10.20.0.0/16`.
+or `--trusted-proxies 127.0.0.1/32,198.51.100.0/24` (repeatable), or
+`SYSMON_SERVER_TRUSTED_PROXIES=127.0.0.1/32,198.51.100.0/24`.
 
 | | |
 |---|---|
@@ -499,7 +496,7 @@ The event stream is subject to the browser's same-origin policy, so a random
 web page cannot read it cross-origin. That is not authentication: anything that
 can route to the port and is not a browser reads everything.
 
-Bind it to a private interface (`--addr 10.0.0.5:8080`) or put an
+Bind it to a private interface (`--addr 192.0.2.10:8080`) or put an
 authenticating proxy in front of it. Binding to `:8080` listens on everything,
 which is convenient and, on an untrusted network, a mistake.
 

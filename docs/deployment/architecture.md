@@ -1,6 +1,6 @@
 # Remote deployment architecture
 
-> **Status: NORMATIVE** · Scope: `make deploy`, the systemd unit and the service account · Last verified: 2026-08-19
+> **Status: NORMATIVE** · Scope: `make deploy`, the systemd unit and the service account · Last verified: 2026-12-23
 > Conflicts with this document are defects. Fix them here first.
 
 ## The problem
@@ -51,9 +51,9 @@ runtime to install, keep patched and debug. On a machine whose entire job is
 running one or two monitoring daemons, that is a dependency bought for nothing.
 
 Running the binary directly also makes the sandbox *stronger*, not weaker. The
-systemd directives in the unit (see "Privileges" below) drop every capability,
-make the whole filesystem read-only and restrict the syscall set — controls the
-host-networked, host-PID container explicitly gives up.
+systemd directives in the unit (see [Privileges](#privileges)) hold the service
+to two capabilities, make the whole filesystem read-only and restrict the
+syscall set. The host-networked, host-PID container gives those controls up.
 
 Rejected alternatives, and why:
 
@@ -82,9 +82,9 @@ with no obvious cause.
 
 The check compares the highest `GLIBC_x.y` symbol version the binary actually
 references (read with `objdump -T`) against the target's runtime version, rather
-than comparing the two hosts' glibc versions. The distinction matters: a build
-on a glibc 2.39 host produced a binary needing only 2.34, which runs fine on a
-2.36 target. Comparing the hosts would have rejected a working combination.
+than comparing the two hosts' glibc versions. A binary usually references
+symbols older than the glibc it was built against, so comparing the hosts would
+reject combinations that work.
 
 ## Component boundaries
 
@@ -119,6 +119,11 @@ The installation footprint is three paths:
 `sysmon.env` is the one piece of local state the deployment creates. It is
 configuration, not data: deleting it and redeploying restores the shipped
 defaults and loses nothing but the operator's own edits.
+
+The service also reads `/etc/go-sysmon/sysmon.yaml`, which holds the alert,
+fleet, Prometheus and BMC settings
+([configuration](../server/configuration.md)). The deploy neither creates nor
+changes it, and the service runs on its defaults without it.
 
 ## Liveness: the watchdog
 
@@ -159,9 +164,10 @@ socket would otherwise block the write — and the watchdog loop with it —
 forever. A send that misses the bound returns `*types.NotifySendError`
 wrapping `os.ErrDeadlineExceeded`.
 
-To check it on a host: under a transient unit with `WatchdogSec=10`, a
-`SIGSTOP` produces `Watchdog timeout (limit 10s)!` and a kill within about one
-and a half periods; with `Restart=always` that is a restart.
+To check it on a host, run the binary under a transient unit with
+`WatchdogSec=10` and send it `SIGSTOP`: systemd logs
+`Watchdog timeout (limit 10s)!` and kills it. With `Restart=always` that is a
+restart.
 
 ## Privileges
 
@@ -192,17 +198,19 @@ syscall filter, `RestrictNamespaces=`, the `ProtectKernel*=` lines and
 passthrough for SATA/SAS SMART. On some RAID-backed disks (Dell BOSS M.2
 virtual disks, PERC-backed SAS disks) that path's `HDIO_DRIVE_CMD` ioctl
 overruns its buffer and the service segfaults in a restart loop (#20). Leave
-the capability out until that is fixed and re-verified on that hardware. Without it, an ATA disk's SMART reads as "refused by the
-kernel", and `sysmon-server doctor` reports that.
+the capability out until that is fixed and re-verified on that hardware.
+Without it, an ATA disk's `smart_status` is `unreadable` and its `smart_reason`
+starts "refused by the kernel".
 
 **SMBIOS DIMM detail** (module manufacturer, part number, serial, speed, form
 factor). The collector reads `/sys/firmware/dmi/tables/DMI`, which is `0400
 root:root`, only when the process may. It never escalates: there is no `sudo`
 and no setuid helper. Under the shipped unit, `CAP_DAC_OVERRIDE` covers this
 read as well. Without that capability, the read fails and the module details
-come from ghw where it has them. On the reference target the fields are AMI
-placeholder strings (`Manufacturer00`, `SerNum00`). `sysmon doctor` reports the
-state and how to grant access.
+come from ghw where it has them. Some firmware fills the fields with placeholder
+text such as `Manufacturer00` and `SerNum00`, which no grant improves.
+`sysmon-server doctor` reports whether the account running it can read the
+table, and how to grant access.
 
 ### The `/proc` hardening trap
 
@@ -224,14 +232,64 @@ catch.
 `net.Interfaces()` enumerates interfaces over a netlink socket, and dropping the
 family empties the network panel rather than failing loudly.
 
+## Network exposure
+
+### Inbound
+
+**One TCP listener serves everything**: the dashboard, the API, the metrics and
+the health probes. The service opens no other port and no Unix socket of its
+own.
+
+| Port | Transport | Default | Set by |
+|---|---|---|---|
+| 8081 | HTTP, or HTTPS with a certificate configured | `:8081`, every interface | `SYSMON_ADDR` in `sysmon.env` |
+
+The binary's own default is `:8080`. The deployed default is `:8081`, because
+8080 is the port other services on a shared host are most likely to want.
+
+The routes are listed in the [server API reference](../server/api.md). For
+someone auditing a host, they fall into these groups:
+
+| Routes | What they return |
+|---|---|
+| `/` | The dashboard |
+| `/api/snapshot`, `/api/snapshot/history`, `/api/summary`, `/api/events` | This host's state, once or as a stream |
+| `/api/interval` | The poll interval. `POST` changes it, within a fixed set from 500 ms to 60 s |
+| `/api/config` | This node's effective settings |
+| `/api/fleet`, `/api/fleet/...` | The other nodes this one polls |
+| `/api/history`, `/api/history/metrics` | Ranges read from the configured Prometheus |
+| `/api/version`, `/metrics`, `/healthz`, `/readyz` | Build, Prometheus exposition, liveness and readiness |
+
+### Outbound
+
+With no `sysmon.yaml` and no matching `SYSMON_*` variable, the service connects
+to nothing off the host. These settings make it dial out:
+
+| Setting | Connects to |
+|---|---|
+| `fleet.peers` | Each peer's sysmon server ([fleet](../server/fleet.md)) |
+| `prometheus.remote_write_url` | The remote-write receiver ([Prometheus](../server/prometheus.md)) |
+| `prometheus.query_url` | The Prometheus server that history is read from |
+| `bmc.redfish_url` | The host's management controller, over HTTPS ([drive slots](../collector/drive-slots.md#configuration)) |
+
+On the host itself it connects to a container runtime's Unix socket, when there
+is one, and to systemd's notification socket.
+
 ## Trust boundaries
 
-**The dashboard has no authentication.** It publishes the hostname, the full
-process list including command lines, disk serial numbers and network
-configuration. Anything that can route to the port and is not a browser reads
-all of it. `SYSMON_ADDR` exists so the listener can be confined to one
-interface; on any network the operator does not control, binding a private
-address or fronting it with an authenticating proxy is required, not advisory.
+**Who can read the dashboard is decided by the bind address, or by a proxy in
+front.** Every route answers any client that can reach the port. The responses
+carry the hostname, the full process list including command lines, disk serial
+numbers and network configuration. On any network the operator does not control,
+one of these is required, not advisory:
+
+1. **Bind one interface.** `SYSMON_ADDR=192.0.2.5:8081` takes the listener off
+   every other interface.
+2. **Put an authenticating proxy in front.** Bind loopback with
+   `SYSMON_ADDR=127.0.0.1:8081`, so that only the proxy reaches it.
+
+TLS encrypts the transport and does not identify the client, so it replaces
+neither. See [access control](../server/architecture.md#a-word-on-access-control).
 
 **The deployment mechanism runs `sudo` on the target over SSH.** It therefore
 requires an account already trusted with root there, and grants no privilege
@@ -252,7 +310,7 @@ no shell, no home directory and no sudo rights.
 - **It does not remove or reconfigure anything already on the host.** It adds
   one account, one binary, one config directory and one unit.
 - **It does not open firewall ports, configure TLS or install a reverse proxy.**
-  Terminating TLS is supported by the server itself ([user.md](user.md),
-  "Serving over HTTPS") but is not automated here.
+  Terminating TLS is supported by the server itself
+  ([Serving over HTTPS](user.md#serving-over-https)) but is not automated here.
 - **It does not deploy to more than one host per invocation.** A loop over hosts
   is the caller's business; the script's contract is one target.

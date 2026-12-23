@@ -1,6 +1,6 @@
 # CLI — using it
 
-> **Status: NORMATIVE** · Scope: `sysmon` command line · Last verified: 2026-10-09
+> **Status: NORMATIVE** · Scope: `sysmon` command line · Last verified: 2026-12-23
 > Conflicts with this document are defects. Fix them here first.
 
 ## Before you start

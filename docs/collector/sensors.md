@@ -1,6 +1,6 @@
 # Sensors
 
-> **Status: REFERENCE** · Last verified: 2026-10-09
+> **Status: REFERENCE** · Last verified: 2026-12-23
 > As-built description of the sensor collectors.
 
 `SensorCollector` reads hardware sensors out of sysfs and hwmon. It runs on the
@@ -19,8 +19,7 @@ thresholds when the driver publishes them.
 
 The input numbers are sparse. `coretemp` on a 24-thread CPU might use `temp1`,
 `temp2`, `temp6`, `temp10` and so on, so the collector globs rather than
-counting upward — an earlier version stopped at the first gap and reported one
-core's temperature for the whole package.
+counting upward, which would stop at the first gap and miss the other cores.
 
 ## Core voltages
 
@@ -98,8 +97,7 @@ bound to the SPD hub on the SMBus. On most systems it is not bound by default.
 loads a kernel module, never writes to an SMBus adapter and never
 instantiates a device. Monitoring must not change the state of the hardware
 it watches, and binding a driver to a bus is the administrator's decision.
-Earlier versions ran `modprobe` and wrote to `/sys/bus/i2c/.../new_device` to
-make the sensors appear; that is gone. When no sensor is exposed, that is
+When no sensor is exposed, that is
 logged once and the field stays empty.
 
 To enable DIMM temperatures on a host, as root:

@@ -1,13 +1,12 @@
 # Build shapes
 
-> **Status: NORMATIVE** · Scope: build tags and build shapes · Last verified: 2026-10-09
+> **Status: NORMATIVE** · Scope: build tags and build shapes · Last verified: 2026-12-23
 > Conflicts with this document are defects. Fix them here first.
 
 go-sysmon is compiled with several build-tag sets. `go vet` and `go test`
 report success over the files their tags select and say nothing about the rest,
 so a file behind a tag that no gate passes can stop compiling with every check
-green. That happened: the desktop build's test files did not compile, and
-nothing noticed (#204).
+green (#204).
 
 So every tag set the project ships is a named **shape** in the Makefile, and
 the gates run over all of them.
