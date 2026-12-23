@@ -22,7 +22,7 @@ That is the whole list. No container runtime, no Go, no Node, no package
 repository, and no outbound network access.
 
 **On the machine you deploy from you need** the build prerequisites in
-[../server/deployment.md](../server/deployment.md) — Go, Node and the C
+[Deployment](../server/user.md#deployment) — Go, Node and the C
 toolchain — because the deploy builds the binary before it ships it.
 
 **One more thing, and it is the one that bites:** the binary is dynamically
@@ -114,7 +114,7 @@ needs a restart. The deploy's own dashboard check uses plain HTTP, so on later
 deploys it prints a note that the dashboard did not answer.
 
 To terminate TLS in a proxy instead, see
-[Behind a reverse proxy](../server/deployment.md#behind-a-reverse-proxy).
+[the server's deployment guide](../server/user.md#deployment).
 
 ## Choosing the port
 
@@ -148,7 +148,7 @@ exists:
 | File | Holds | Created by |
 |---|---|---|
 | `/etc/go-sysmon/sysmon.env` | Listen address, poll interval, log level | The first deploy |
-| `/etc/go-sysmon/sysmon.yaml` | TLS files, [alerts](../server/alerts.md), [fleet](../server/fleet.md), [Prometheus](../server/prometheus.md) and [BMC](../collector/drive-slots.md#configuration) | You, starting from `deploy/sysmon.yaml.example` |
+| `/etc/go-sysmon/sysmon.yaml` | TLS files, [alerts](../alerts/user.md), [fleet](../fleet/architecture.md), [Prometheus](../prometheus-metrics/user.md) and [BMC](../collector/architecture.md#drive-slots) | You, starting from `deploy/sysmon.yaml.example` |
 
 ### sysmon.env
 
@@ -177,7 +177,7 @@ A reload applies alert, fleet and Prometheus changes without a restart. The TLS
 files and the BMC settings need a restart. The service passes the listen address
 and the interval from `sysmon.env` as flags, and flags win, so `server.addr` and
 `server.interval_ms` in `sysmon.yaml` have no effect here. Every key is in the
-[configuration reference](../server/configuration.md).
+[configuration reference](../configuration/user.md).
 
 ## Updating
 
@@ -222,9 +222,9 @@ account, one binary, one config directory and one unit, and touches nothing else
 
 ## Troubleshooting
 
-**`cannot ssh to <host>`** — the deploy uses `BatchMode=yes`, so this is always a
-key-authentication failure and never a missed password prompt. Check with
-`ssh -v <host> true`. A server offering only keyboard-interactive has public-key
+**`cannot ssh to <host>`** — the host did not resolve or answer, or it refused your
+key. The deploy uses `BatchMode=yes`, so it is never a missed password prompt.
+Check with `ssh -v <user>@<host> true`. A server offering only keyboard-interactive has public-key
 auth turned off.
 
 **`<host> has glibc X but the binary needs Y`** — your build host is newer than
@@ -261,17 +261,15 @@ reason, which names the cause:
 curl -s http://127.0.0.1:8081/api/snapshot | grep -o '"smart_reason": *"[^"][^"]*"' | sort | uniq -c
 ```
 
-- "refused by the kernel": usually a SATA or SAS disk. Reading those needs
-  `CAP_SYS_RAWIO`, which the service is deliberately not given because the read
-  crashes it on some RAID-backed disks. Do not add it; see
-  [Privileges](architecture.md#privileges).
+- "refused by the kernel": usually a SATA or SAS disk. The kernel accepts the
+  health command for those only with `CAP_SYS_RAWIO`, which the shipped unit
+  leaves out. This is expected; see [Privileges](architecture.md#privileges).
 - "could not be opened" or "absent from this process's /dev": the installed unit
   differs from the shipped one. Run the deploy again.
 
 `sudo /usr/local/bin/sysmon-server doctor` shows whether root can read SMART on
 that host. When it says that no device reports SMART, there is nothing to
-grant. On the RAID-backed disks above the command itself can crash; the service
-is not affected.
+grant.
 
 **`doctor` marks `image inventory` with ✗** — expected on a host with no
 container runtime. Nothing is wrong.

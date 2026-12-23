@@ -5,12 +5,14 @@
 
 The deployment feature adds no verbs to the `sysmon` binary. Its surface is two
 Make targets. For the binary's own commands and flags see
-[../cli/reference.md](../cli/reference.md).
+[../cli/cli.md](../cli/cli.md).
 
 ## `make deploy`
 
 Builds the server binary, installs it on a remote host as a supervised systemd
-service, and verifies it is serving.
+service, and checks that it stays up. The service account, its `disk` group and
+its two capabilities, `CAP_SYS_ADMIN` and `CAP_DAC_OVERRIDE`, are described in
+[Privileges](architecture.md#privileges).
 
 ```bash
 make deploy HOST=host.example.com
@@ -23,7 +25,7 @@ from the working tree first. Idempotent: run it as often as you like.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `HOST` | *(required)* | Target hostname or address |
+| `HOST` | *(required)* | Target hostname or address, without a `user@` part; the account goes in `USER` |
 | `USER` | `$USER` | SSH account on the target |
 | `SYSMON_ADDR` | `:8081` | Listen address — **first deploy only**, see below |
 | `CONF_DIR` | `/etc/go-sysmon` | Where `sysmon.env` is installed |
@@ -37,7 +39,7 @@ from the working tree first. Idempotent: run it as often as you like.
 
 | Code | Meaning |
 |---|---|
-| 0 | Service installed, active, not restarting, answering HTTP |
+| 0 | Service installed, active and not restarting. A dashboard that does not answer the HTTP check prints a note and does not change the code |
 | 1 | A named step failed; the message names the cause and the check to run |
 | 2 | Bad invocation — `HOST` unset, or the binary is missing |
 

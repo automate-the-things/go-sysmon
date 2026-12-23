@@ -11,9 +11,6 @@ Runs as infrastructure and aggregates a fleet of hosts.
 
 ## Milestones
 
-Items marked "Gitea #N" were tracked on the retired Gitea forge; those issues
-were not carried over to GitHub.
-
 - [Release candidate](../../milestone/2) — target kind: RC — projected date: set by the department plan. Latest release is v0.3.7-alpha.
 
 ## Complete
@@ -48,11 +45,12 @@ were not carried over to GitHub.
 - **http-api** — forwarded headers honoured only from trusted proxies — [v0.3.0-rc.1](../../releases/tag/v0.3.0-rc.1) — done
 - **prometheus-metrics** — NVMe devices report write counters — [v0.3.0-rc.1](../../releases/tag/v0.3.0-rc.1) — done
 - **remote-deployment** — the watchdog notification never blocks — [v0.3.0-rc.1](../../releases/tag/v0.3.0-rc.1) — done
-- **ci-pipeline** — govulncheck runs at a pinned version — Gitea #252 — done
+- **ci-pipeline** — govulncheck runs at a pinned version — [v0.3.0-alpha](../../releases/tag/v0.3.0-alpha) — done
 - **ci-pipeline** — CI runs in a PR tier and a full tier — [v0.3.0-rc.1](../../releases/tag/v0.3.0-rc.1) — done
 - **ci-pipeline** — CI runs without the host Docker socket — [#107](../../issues/107) — done
-- **project-docs** — roadmap lists the RC milestone — Gitea #255 — done
+- **project-docs** — roadmap lists the RC milestone — [v0.3.0-rc.1](../../releases/tag/v0.3.0-rc.1) — done
 - **project-docs** — the project carries docs/SPEC.md, an agreeing ROADMAP.md and a feature folder per feature — [#109](../../issues/109) — done
+- **docs-match-main** — the SPEC, feature folders, README, API and SDK reference and operator guides describe what main does today — [#154](../../issues/154) — done
 
 ## Now
 
@@ -63,7 +61,6 @@ were not carried over to GitHub.
 - **release-signing** — release artifacts are signed; deferred, off the RC milestone — [#152](../../issues/152) — open
 - **sbom** — signed CycloneDX SBOM per released artifact; licence check on every PR against an allowlist — [#149](../../issues/149) — open
 - **service-checks** — service checks as scoped in the issue — [#135](../../issues/135) — open
-- **docs-match-main** — the SPEC, feature folders, README, API and SDK reference and operator guides describe what main does today — [#154](../../issues/154) — open
 
 ## Future
 

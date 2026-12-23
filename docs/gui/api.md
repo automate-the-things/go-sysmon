@@ -24,4 +24,4 @@ build serves the same frontend over HTTP; its endpoints are in
 | `sysmon:delta` | A patch against the previous frame |
 
 Frame format and sequencing are those of the delta stream
-([server/delta-streaming.md](../server/delta-streaming.md)).
+([server/architecture.md](../server/architecture.md#delta-streaming)).
