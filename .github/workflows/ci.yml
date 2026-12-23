@@ -70,6 +70,13 @@ jobs:
           go-version-file: ${{ env.GO_VERSION_FILE }}
           cache: true
 
+      # `make lint` runs this too, but only after the frontend install below. A
+      # lockfile entry from a registry CI cannot reach makes that install time
+      # out, so the check that names the package has to come first (#126). It
+      # needs nothing the install provides.
+      - name: Lockfile registry
+        run: make check-lockfile-registry
+
       # Tool versions are pinned once, in the Makefile, and `make lint` refuses
       # any other build. The runner image bakes the tools: a baked copy at the
       # pinned version is used as-is, with nothing fetched -- network installs

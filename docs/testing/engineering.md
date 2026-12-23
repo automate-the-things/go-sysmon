@@ -325,14 +325,17 @@ in-process stand-in for it.
 ### One environment: the devcontainer
 
 The suite runs in one place only, the devcontainer built from
-`build/docker/devcontainer/Dockerfile`. It never runs on the host, with two
-exceptions that read files the devcontainer's build context leaves out and need
-no Docker:
+`build/docker/devcontainer/Dockerfile`. It never runs on the host, with three
+exceptions that need no Docker. The first two read files the devcontainer's
+build context leaves out:
 
 - `make integration-test-project-docs` reads `docs/`. In the devcontainer the
   `projectdocs` suite skips. The log is `test-logs/integration-project-docs.log`.
 - `make integration-test-ci-pipeline` reads `.github/`
   ([CI tiers](architecture.md#what-holds-the-tiers-in-place)).
+- `make integration-test-lockfile-registry` runs a Python script on the
+  fixtures in `scripts/testdata/lockfile-registry/`
+  ([CI tiers](architecture.md#ci-tiers)).
 
 How the devcontainer is built and run:
 
