@@ -60,7 +60,9 @@ Nothing queued. New work arrives as issues.
 
 ## Later
 
-- **release-signing** — release artifacts are signed; deferred, off the RC milestone — Gitea #244 — open
+- **release-signing** — release artifacts are signed; deferred, off the RC milestone — [#152](../../issues/152) — open
+- **sbom** — signed CycloneDX SBOM per released artifact; licence check on every PR against an allowlist — [#149](../../issues/149) — open
+- **service-checks** — service checks as scoped in the issue — [#135](../../issues/135) — open
 - **docs-match-main** — the SPEC, feature folders, README, API and SDK reference and operator guides describe what main does today — [#154](../../issues/154) — open
 
 ## Future
