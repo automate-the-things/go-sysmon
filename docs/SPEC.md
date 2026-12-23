@@ -46,7 +46,9 @@ It has no in-house module dependencies. Deployment into go-trusted-platform is p
 | remote-deployment | shipped | Install on a remote host with `make deploy` as a systemd service under its own account, with a watchdog. The watchdog notification never blocks. | docs/deployment/ |
 | ci-pipeline | in progress | Vet, lint, test and scan every shipped build-tag set, with tools at pinned versions. Split CI into a PR tier and a full tier. Run CI without the host Docker socket. | docs/testing/ |
 | release-pipeline | shipped | Assemble the changelog from fragments. Release when a merge to `main` that bumps `VERSION` goes green: CI tags the commit `v$VERSION` and publishes. A `v*` tag pushed by hand still releases. | docs/README.md |
-| release-signing | planned | Sign the release artifacts. | none |
+| release-signing | planned | Sign the release artifacts. Tracked in #152. | none |
+| sbom | planned | Publish a signed CycloneDX JSON SBOM with every release, for each binary and the container image. Check dependency licences on every pull request against an allowlist. Tracked in #149. | none |
+| service-checks | planned | Scope and requirements are recorded in the issue. Tracked in #135. | none |
 | project-docs | in progress | Carry this SPEC.md, an agreeing ROADMAP.md and a feature folder per feature. | none |
 | docs-match-main | planned | The SPEC statuses, every docs/<feature>/ folder, the README, the API and SDK reference and the operator guides describe what main does today (#154) | none |
 
