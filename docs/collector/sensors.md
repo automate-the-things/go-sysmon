@@ -1,6 +1,6 @@
 # Sensors
 
-> **Status: REFERENCE** · Last verified: 2026-10-09
+> **Status: REFERENCE** · Last verified: 2026-12-23
 > As-built description of the sensor collectors.
 
 `SensorCollector` reads hardware sensors out of sysfs and hwmon. It runs on the

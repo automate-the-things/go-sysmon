@@ -1,6 +1,6 @@
 # Drive slots
 
-> **Status: REFERENCE** · Last verified: 2026-10-27
+> **Status: REFERENCE** · Last verified: 2026-12-23
 > As-built description of the drive-slot collector (#289).
 
 The drive-slot collector reads each drive bay's health from the node's BMC:

@@ -1,6 +1,6 @@
 # Collector architecture
 
-> **Status: REFERENCE** · Last verified: 2026-10-09
+> **Status: NORMATIVE** · Scope: `pkg/collector` · Last verified: 2026-12-23
 > As-built description of the collector package.
 
 `pkg/collector` reads system metrics from the kernel — procfs, sysfs, hwmon and
