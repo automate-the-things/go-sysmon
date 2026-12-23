@@ -233,8 +233,8 @@ entry naming it on an aggregator must be renamed with it (see
 adds what only a deployment knows. A name go-sysmon reserves (`instance`, `job`,
 `array`, `category`, `core`, `device`, `gpu`, `interface`, `level`, `npu`,
 `package`, `resource`, `rule`, `serial`, `severity`, `slot`, `source`, `volume`)
-is **rejected at load**: Prometheus refuses a whole write request that holds a
-series carrying a label twice.
+is **rejected at load**: your value would be ignored on the series that already
+carry the label, and kept on the others.
 
 ### Changing the target
 

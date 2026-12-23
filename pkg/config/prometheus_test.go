@@ -261,13 +261,9 @@ func TestPrometheus_ReloadRejectsABadURL(t *testing.T) {
 
 // TestPrometheus_ExternalLabelsAreValidated.
 //
-// A label that collides with one go-sysmon sets itself puts the same name on a
-// series twice. Prometheus rejects such a series and rejects the whole write
-// request with it, so one entry here would silently stop the node's entire
-// history -- and only for the metrics that happen to carry that label, which is
-// the hardest version of the bug to find. Rejecting at load is the difference
-// between a service that will not start and one that starts and records
-// nothing.
+// A label that collides with one go-sysmon sets itself would be ignored on the
+// series that already carry it and kept on the others, with nothing saying so.
+// Rejecting it at load tells the operator to choose another name.
 func TestPrometheus_ExternalLabelsAreValidated(t *testing.T) {
 	tests := []struct {
 		name  string

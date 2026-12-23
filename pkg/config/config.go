@@ -767,11 +767,11 @@ var labelNamePattern = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_]*$`)
 // reservedLabels are the label names go-sysmon attaches itself: the two that
 // identify the node, and every label its own metrics carry.
 //
-// An external label reusing one of these would put the same name on a series
-// twice. Prometheus rejects a series with a repeated label and rejects the
-// whole write request with it, so one entry here would silently stop the node's
-// entire history -- and it would do so only for the metrics that happen to use
-// that label, which is the hardest version of the bug to find.
+// An external label reusing one of these would not reach every series.
+// prom.Builder resolves a repeated name in favour of the metric's own label, so
+// the operator's value would be ignored on the series that already carry the
+// label and kept on all the others: one name with two meanings, and nothing
+// anywhere saying so.
 //
 // It is spelled out here rather than imported from pkg/metrics, because
 // configuration loading must not depend on the metric layer. A test in
@@ -808,8 +808,9 @@ func ReservedLabelNames() []string {
 	return out
 }
 
-// checkExternalLabels rejects operator labels that Prometheus would refuse, or
-// that would collide with go-sysmon's own.
+// checkExternalLabels rejects operator labels that are not valid label names,
+// and those go-sysmon sets itself, whose value would be ignored on the series
+// that already carry the label.
 //
 // Rejected rather than dropped. Silently ignoring a label an operator wrote
 // down leaves them looking at a Prometheus that does not have it, with nothing
@@ -824,7 +825,7 @@ func checkExternalLabels(labels map[string]string) error {
 				Reason: "must match [a-zA-Z_][a-zA-Z0-9_]*"}
 		case reservedLabels[name]:
 			return &PrometheusLabelError{Name: name,
-				Reason: "go-sysmon sets this label itself; a series carrying it twice is rejected whole"}
+				Reason: "go-sysmon sets this label itself; your value would be ignored on the series that already carry it"}
 		}
 	}
 	return nil
