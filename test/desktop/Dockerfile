@@ -8,7 +8,7 @@
 # The server is built in its own stage so the Cinnamon image does not carry a Go
 # toolchain and a C compiler. The Go version must satisfy the "go" directive in
 # go.mod, otherwise the toolchain has to be downloaded on every build.
-FROM golang:1.27.4-trixie AS builder
+FROM golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50 AS builder
 
 WORKDIR /src
 
@@ -23,7 +23,7 @@ COPY . .
 # compile without it.
 RUN CGO_ENABLED=1 go build -o /out/sysmon-server ./cmd/sysmon
 
-FROM ubuntu:26.04
+FROM ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
 
 ENV DEBIAN_FRONTEND=noninteractive
 
