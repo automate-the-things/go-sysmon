@@ -49,9 +49,9 @@
 # verdict's findings and the fix diff; the rest is follow-up, never a block.
 # Tests: code-review-v5220-tests.py. v5.21.2 is in the changelog.
 #
-# LOCAL (go-sysmon): the gate job is `ci-passed`, check `CI Passed`, where the
-# template has `ci-gate`, `CI Gate`: every reference here, code and text, and in
-# the testdata suites is renamed. The `[ci-gate]` message tag is the template's.
+# LOCAL (go-sysmon): the gate job is `ci-passed`, check `CI Passed`; the
+# template uses other names for its gate job and check: every reference here, code
+# and text, and in the testdata suites is renamed. The `[ci-gate]` message tag is the template's.
 #
 # CHANGELOG-code-review.md, beside this file (the handbook's
 # software/templates/github-actions/, a repository's .github/workflows/),

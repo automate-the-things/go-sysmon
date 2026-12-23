@@ -228,8 +228,8 @@
 # CUSTOMIZE: the runs-on labels of the two claude-pool jobs.
 # Tests: testdata/code-review-v5170p1-tests.py (K), testdata/code-review-v5170-tests.py.
 #
-# LOCAL (go-sysmon): the gate job's check is `CI Passed` here, `CI Gate` in the
-# template; every reference is renamed.
+# LOCAL (go-sysmon): the gate job's check is `CI Passed` here; the template uses
+# another name for its gate check, and every reference is renamed.
 
 name: Code Review (Claude)
 run-name: "Code Review (Claude): PR #${{ inputs.pr }} at ${{ inputs.head }}"

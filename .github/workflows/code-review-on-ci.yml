@@ -40,8 +40,8 @@
 # GitHub only (Gitea has no workflow_run; its guard does not gate on CI).
 # Tests: testdata/code-review-v5170p1-tests.py, code-review-v5207-tests.py.
 #
-# LOCAL (go-sysmon): the gate job's check is `CI Passed` here, `CI Gate` in the
-# template; every reference is renamed.
+# LOCAL (go-sysmon): the gate job's check is `CI Passed` here; the template uses
+# another name for its gate check, and every reference is renamed.
 name: Code Review on CI
 
 on:
