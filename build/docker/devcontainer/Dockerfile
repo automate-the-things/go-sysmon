@@ -5,7 +5,7 @@
 # The image Go version is pinned to match go.mod's go directive exactly, so
 # no toolchain is downloaded during a build. `make check-devcontainer-base`
 # keeps this image identical to the Dockerfile's builder image, digest included.
-FROM golang:1.27.4-trixie@sha256:f18c3d73a184fb0582828510722e723b63a93f7188d11dd223d9be6f6880e65d
+FROM golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50
 
 # Install runtime tools used by the collector (smartmontools, dmidecode), and
 # iproute2, with which the collector suite builds bridges, bonds, VLANs and

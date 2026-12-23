@@ -97,10 +97,10 @@ test-shape-% test-fips integration-test integration-test-% test-extensions-deskt
 # Every pin is the latest stable release. `make
 # check-latest` fails when one is not, and the daily check-latest workflow files
 # an issue for it (#183).
-GOLANGCI_LINT_VERSION := v2.15.0
+GOLANGCI_LINT_VERSION := v2.16.0
 ACTIONLINT_VERSION := v1.7.12
-GOSEC_VERSION := v2.30.0
-GOVULNCHECK_VERSION := v1.10.0
+GOSEC_VERSION := v2.31.0
+GOVULNCHECK_VERSION := v1.11.0
 
 # The module each tool is released from, which is what check-latest asks for
 # the latest version of, and the package inside it that is installed.
@@ -883,7 +883,7 @@ audit-report:
 # TRIVY_SEVERITY defaults to the two levels worth failing a build over.
 TRIVY_SEVERITY ?= CRITICAL,HIGH
 TRIVY_IMAGE ?= go-sysmon:scan
-TRIVY_SCANNER := aquasec/trivy@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c
+TRIVY_SCANNER := aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
 TRIVY_TARBALL := go-sysmon-scan.tar
 
 # trivy_scan builds TRIVY_IMAGE and scans its tarball in a scanner container

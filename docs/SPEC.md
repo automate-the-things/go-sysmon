@@ -37,7 +37,7 @@ It has no in-house module dependencies. Deployment into go-trusted-platform is p
 | configuration | shipped | Read settings from a file and reload them without a restart. | docs/server/ |
 | alerts | shipped | Evaluate threshold rules from the configuration and show what fired. | docs/server/ |
 | fleet | shipped | Poll peer summaries and roll the fleet up, composing aggregators into a tree. Page the fleet view server-side and never publish peer addresses on unauthenticated endpoints. | docs/server/ |
-| prometheus-metrics | shipped | Export the readings and alert evaluation on `/metrics`, counters as counters. Chart history back from Prometheus when configured. Export NVMe write and read volume. | docs/server/ |
+| prometheus-metrics | shipped | Export the readings and alert evaluation on `/metrics`, counters as counters. Chart history back from Prometheus when configured. Export NVMe write and read volume. A configured label may not reuse a label name the exporter itself writes (#153). | docs/server/ |
 | cli | shipped | Show every subsystem from the terminal, one-shot or refreshing, as text or JSON. Run the server, the doctor check and the desktop app. | docs/cli/ |
 | gui | shipped | Show the same pages in the Wails desktop app and the browser dashboard, with charts, tables, tabs and the fleet view. | docs/gui/ |
 | desktop-extensions | shipped | Show live readings in a Cinnamon panel applet and in the system tray. | docs/extensions/ |
@@ -48,6 +48,7 @@ It has no in-house module dependencies. Deployment into go-trusted-platform is p
 | release-pipeline | shipped | Assemble the changelog from fragments. Release when a merge to `main` that bumps `VERSION` goes green: CI tags the commit `v$VERSION` and publishes. A `v*` tag pushed by hand still releases. | docs/README.md |
 | release-signing | planned | Sign the release artifacts. | none |
 | project-docs | in progress | Carry this SPEC.md, an agreeing ROADMAP.md and a feature folder per feature. | none |
+| docs-match-main | planned | The SPEC statuses, every docs/<feature>/ folder, the README, the API and SDK reference and the operator guides describe what main does today (#154) | none |
 
 ## Interfaces
 
