@@ -1,6 +1,6 @@
 # Running in a container
 
-> **Status: REFERENCE** · Last verified: 2026-11-30
+> **Status: REFERENCE** · Last verified: 2026-12-23
 > As-built description of running go-sysmon in a container.
 
 ```bash
@@ -79,16 +79,15 @@ Without host access the container reports the container:
 
 | | Plain `docker run` | With host access |
 |---|---|---|
-| Processes | **1** | 606 |
-| Hostname | `856d52b68c46` | `metrics.example.com` |
-| Interfaces | the container's veth | all 17, with bridges and bonds |
-| Containers | 0 | 7 |
-| Core temperatures | 0 | 24 |
+| Processes | this container's only | every process on the host |
+| Hostname | the container ID | the host's name |
+| Interfaces | the container's veth | every interface, with bridges and bonds |
+| Containers | none | every container on the host |
+| Core temperatures | none | every hwmon sensor |
 
-Those are real numbers from the same image on the same machine. The CPU list
-looks right either way, which makes this easy to miss — `/proc/cpuinfo` is not
-namespaced, so you get 24 cores and a process list of 1, and everything
-*looks* plausible.
+The CPU list looks right either way, which makes this easy to miss:
+`/proc/cpuinfo` is not namespaced, so the container shows every core beside a
+process list of one, and everything *looks* plausible.
 
 ## What each setting buys
 
@@ -114,20 +113,18 @@ cgroup tree, and, with `pid: host`, the host's VMs. See
 
 ## SMART needs privileged, and capabilities are not enough
 
-On a 6-NVMe host:
-
-| Configuration | Disks reporting SMART |
+| Configuration | SMART |
 |---|---|
-| `--cap-add SYS_RAWIO --device=/dev/nvme0n1` | **0 of 6** |
-| `--cap-add SYS_ADMIN --cap-add SYS_RAWIO --device=...` | **0 of 6** |
-| `--privileged` | **6 of 6** |
+| `--cap-add SYS_RAWIO --device=/dev/nvme0n1` | none |
+| `--cap-add SYS_ADMIN --cap-add SYS_RAWIO --device=...` | none |
+| `--privileged` | every disk |
 
 The SMART ioctl needs unrestricted access to the block device; granting the
 device plus the obvious capabilities does not get there. So it is privileged or
 nothing.
 
-Worth noting the flip side: the container running privileged reads SMART on all
-six disks, where the *host* binary running as an ordinary user reads none.
+Worth noting the flip side: the container running privileged reads SMART on every
+disk, where the *host* binary running as an ordinary user reads none.
 Containerising can give you **more** hardware visibility than running it
 directly, not less.
 
@@ -203,11 +200,11 @@ container; there it is harmless unless something runs the probe.
 
 ## The image
 
-- `ghcr.io/jeremyhahn/go-sysmon:<version>` for every release, e.g. `:0.3.4-alpha`. Pin one in production
+- `ghcr.io/jeremyhahn/go-sysmon:<version>` for every release, e.g. `:0.3.7-alpha`. Pin one in production
 - `:latest`, which until 1.0 follows every release, `-alpha` included. From
   1.0 on it follows only stable `vX.Y.Z` releases
 - linux/amd64 and linux/arm64
-- ~100 MB, Debian-based
+- Debian-based
 
 Debian rather than Alpine because CGO is mandatory — `pkg/collector` imports
 NVIDIA's `go-nvml`, which does not build with `CGO_ENABLED=0` — so the binary
@@ -270,7 +267,7 @@ The kubelet does not rewrite `sysmon.yaml` in place. It writes the new contents
 into a fresh timestamped directory and swaps the `..data` symlink onto it, so
 the file the service names is a symlink that never changes. The watcher follows
 every symlink on the config path and reloads when any of them is swapped; see
-[what the file watcher reloads](alerting-fleet-config.md#what-the-file-watcher-reloads-and-when).
+[what the file watcher reloads](configuration.md#what-the-file-watcher-reloads-and-when).
 
 Two Kubernetes behaviours to know:
 
@@ -309,7 +306,7 @@ The dashboard has no authentication, and
 `network_mode: host` means it is bound wherever `SYSMON_SERVER_ADDR` says on
 the real host. It publishes hostnames, the full process list, disk serial numbers and network
 configuration. Bind it to a private interface
-(`SYSMON_SERVER_ADDR=10.0.0.5:8080`) or put
+(`SYSMON_SERVER_ADDR=192.0.2.10:8080`) or put
 an authenticating proxy in front of it.
 
 Every response carries a strict Content-Security-Policy, `nosniff` and the

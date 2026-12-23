@@ -22,6 +22,7 @@ const (
 	statusShipped    = "shipped"
 	statusInProgress = "in progress"
 	statusPlanned    = "planned"
+	statusFuture     = "future"
 )
 
 // feature is one row of the SPEC.md Features table.
@@ -163,9 +164,9 @@ func TestSpecFeaturesAreWellFormed(t *testing.T) {
 		}
 		seen[f.name] = true
 		switch f.status {
-		case statusShipped, statusInProgress, statusPlanned:
+		case statusShipped, statusInProgress, statusPlanned, statusFuture:
 		default:
-			t.Errorf("SPEC.md feature %q has status %q, want shipped, in progress or planned", f.name, f.status)
+			t.Errorf("SPEC.md feature %q has status %q, want shipped, in progress, planned or future", f.name, f.status)
 		}
 		if f.requirements == "" {
 			t.Errorf("SPEC.md feature %q has no requirements", f.name)
@@ -182,7 +183,7 @@ var detailPaths = regexp.MustCompile(`[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*/?`)
 func TestEveryFeatureHasAFolder(t *testing.T) {
 	root, features, _ := load(t)
 	for _, f := range features {
-		if f.status == statusPlanned {
+		if f.status == statusPlanned || f.status == statusFuture {
 			continue // nothing is built yet, so there is nothing to document
 		}
 		if f.detail == "" || f.detail == "none" {
@@ -238,7 +239,7 @@ func TestRoadmapAgreesWithSpec(t *testing.T) {
 		lines[it.feature] = append(lines[it.feature], it)
 	}
 	for _, f := range features {
-		var done, open, inNow, ahead, complete int
+		var done, open, inNow, ahead, inFuture, complete int
 		for _, it := range lines[f.name] {
 			if it.status == "done" {
 				done++
@@ -251,6 +252,9 @@ func TestRoadmapAgreesWithSpec(t *testing.T) {
 			switch it.section {
 			case "Next", "Later", "Future":
 				ahead++
+				if it.section == "Future" {
+					inFuture++
+				}
 			case "Complete":
 				complete++
 			}
@@ -267,6 +271,10 @@ func TestRoadmapAgreesWithSpec(t *testing.T) {
 		case statusPlanned:
 			if ahead == 0 || complete > 0 {
 				t.Errorf("SPEC.md feature %q is planned, but ROADMAP.md has %d lines ahead (Next, Later, Future) and %d complete", f.name, ahead, complete)
+			}
+		case statusFuture:
+			if inFuture == 0 || complete > 0 {
+				t.Errorf("SPEC.md feature %q is future, but ROADMAP.md has %d lines under Future and %d complete", f.name, inFuture, complete)
 			}
 		}
 	}

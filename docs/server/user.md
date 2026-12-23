@@ -1,6 +1,6 @@
 # Server — using it
 
-> **Status: NORMATIVE** · Scope: running and operating `sysmon serve` · Last verified: 2026-10-09
+> **Status: NORMATIVE** · Scope: running and operating `sysmon serve` · Last verified: 2026-12-23
 > Conflicts with this document are defects. Fix them here first.
 
 ## Prerequisites
@@ -39,12 +39,12 @@ curl -s http://127.0.0.1:8080/api/snapshot | jq .host
   settings view shows what is in force; the journal lists settings that await a
   restart.
 - **Set alert thresholds.** The `alerts:` section of the config file
-  ([alerting-fleet-config.md](alerting-fleet-config.md)).
+  ([alerts.md](alerts.md)).
 - **Watch many machines.** List them under `fleet.peers`; the dashboard shows a
-  fleet view ([alerting-fleet-config.md](alerting-fleet-config.md)).
-- **Scrape or keep history.** `/metrics` and the history store are described in
-  [alerting-fleet-config.md](alerting-fleet-config.md); they exist only in
-  builds with Prometheus support.
+  fleet view ([fleet.md](fleet.md)).
+- **Scrape or keep history.** Every build serves `/metrics`. Pushing to a
+  history store and charting from it need a build with Prometheus support; see
+  [prometheus.md](prometheus.md).
 - **Write your own client.** [api.md](api.md).
 - **Stop it.** `Ctrl+C` or `SIGTERM`; connected browsers are told the stream is
   closing.
