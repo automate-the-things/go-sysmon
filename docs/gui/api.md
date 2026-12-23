@@ -1,6 +1,6 @@
 # GUI — API
 
-> **Status: NORMATIVE** · Scope: the Wails binding and events · Last verified: 2026-10-09
+> **Status: NORMATIVE** · Scope: the Wails binding and events · Last verified: 2026-12-23
 > Conflicts with this document are defects. Fix them here first.
 
 The desktop window talks to the Go process over Wails, not HTTP. The server
@@ -24,4 +24,4 @@ build serves the same frontend over HTTP; its endpoints are in
 | `sysmon:delta` | A patch against the previous frame |
 
 Frame format and sequencing are those of the delta stream
-([server/delta-streaming.md](../server/delta-streaming.md)).
+([server/architecture.md](../server/architecture.md#delta-streaming)).

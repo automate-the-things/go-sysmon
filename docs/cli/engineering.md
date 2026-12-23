@@ -1,6 +1,6 @@
 # CLI — implementation contract
 
-> **Status: NORMATIVE** · Scope: `cmd/sysmon`, `pkg/cli` · Last verified: 2026-10-09
+> **Status: NORMATIVE** · Scope: `cmd/sysmon`, `pkg/cli` · Last verified: 2026-12-23
 > Conflicts with this document are defects. Fix them here first.
 
 Design and the rendering split are in [architecture.md](architecture.md); this
@@ -12,9 +12,10 @@ page is the contract a change must keep.
 `pkg/cli`, whose render functions all have the shape
 `func(w io.Writer, snap *types.Snapshot) error`: `RenderOverview`, `RenderHost`,
 `RenderCPU`, `RenderMemory`, `RenderStorage`, `RenderNetwork`, `RenderGPU`,
-`RenderContainers`, `RenderVMs`, `RenderImages` (list in
-[architecture.md](architecture.md)). Formatting helpers in `pkg/cli/format.go`
-are unexported.
+`RenderNPU`, `RenderContainers`, `RenderVMs`, `RenderImages` (list in
+[architecture.md](architecture.md)). The exported formatting
+helpers are `FormatBytes` and `FormatPercent` (`format.go`), and
+`FormatMeanCPUUsage` and `CoreLabel` (`renderer.go`); the rest are unexported.
 
 ## Invariants
 
@@ -33,7 +34,7 @@ are unexported.
 - The first write error is remembered by `errWriter` and returned once at the
   end of the render, so `sysmon storage | head -5` exits non-zero.
 - `serve` installs its `SIGINT`/`SIGTERM` handler before starting anything or
-  binding the socket (#106), so a stop during startup shuts down cleanly.
+  binding the socket, so a stop during startup shuts down cleanly.
 
 ## Error semantics
 
@@ -42,6 +43,7 @@ are unexported.
 | Any command returns an error | `main` prints `Error: <message>` to stderr and exits 1 |
 | Log file cannot be closed | The same report, exit 1, even if the command succeeded |
 | `serve --interval` ≤ 0 | `types.InvalidIntervalError` |
+| `serve --interval` or `server.interval_ms` from 1 to 499 | `config.IntervalBelowFloorError` |
 | `serve` config or TLS pair unusable | The error from the config manager / `server.NewWithConfig` (`types.TLSConfigError`) |
 | `sysmon` with a display but a non-`desktop` build | `launchGUI` returns `types.GUIUnavailableError`; the root command falls back to `overview`. Any other GUI error is returned |
 
@@ -49,7 +51,8 @@ Every command exits 0 on success and 1 on error; there are no other exit codes.
 
 ## Configuration
 
-Global flags and the `serve` flags are listed in [cli.md](cli.md). `serve`
+Global flags are listed in [cli.md](cli.md), the `serve` flags in
+[server/cli.md](../server/cli.md#sysmon-serve). `serve`
 reads its defaults from `config.Defaults()` so the flag, the file and the
 environment layers share one copy of each default. Precedence for `serve`
 settings is flag, then `SYSMON_*` environment, then the YAML file
@@ -67,7 +70,7 @@ settings is flag, then `SYSMON_*` environment, then the YAML file
 - `make test-cli` and `make test-cmd-sysmon` run one package each;
   `make integration-test-cli` and `make integration-test-cmd-sysmon` run the
   integration suite in the devcontainer
-  ([testing/integration.md](../testing/integration.md)).
+  ([Integration tests](../testing/engineering.md#integration-tests)).
 
 ## Observability
 

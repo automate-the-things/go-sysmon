@@ -1,16 +1,18 @@
 # Remote deployment — command reference
 
-> **Status: NORMATIVE** · Scope: `make deploy`, `make deploy-binary` · Last verified: 2026-08-19
+> **Status: NORMATIVE** · Scope: `make deploy`, `make deploy-binary` · Last verified: 2026-12-23
 > Conflicts with this document are defects. Fix them here first.
 
 The deployment feature adds no verbs to the `sysmon` binary. Its surface is two
 Make targets. For the binary's own commands and flags see
-[../cli/reference.md](../cli/reference.md).
+[../cli/cli.md](../cli/cli.md).
 
 ## `make deploy`
 
 Builds the server binary, installs it on a remote host as a supervised systemd
-service, and verifies it is serving.
+service, and checks that it stays up. The service account, its `disk` group and
+its two capabilities, `CAP_SYS_ADMIN` and `CAP_DAC_OVERRIDE`, are described in
+[Privileges](architecture.md#privileges).
 
 ```bash
 make deploy HOST=host.example.com
@@ -23,7 +25,7 @@ from the working tree first. Idempotent: run it as often as you like.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `HOST` | *(required)* | Target hostname or address |
+| `HOST` | *(required)* | Target hostname or address, without a `user@` part; the account goes in `USER` |
 | `USER` | `$USER` | SSH account on the target |
 | `SYSMON_ADDR` | `:8081` | Listen address — **first deploy only**, see below |
 | `CONF_DIR` | `/etc/go-sysmon` | Where `sysmon.env` is installed |
@@ -37,9 +39,12 @@ from the working tree first. Idempotent: run it as often as you like.
 
 | Code | Meaning |
 |---|---|
-| 0 | Service installed, active, not restarting, answering HTTP |
+| 0 | Service installed, active and not restarting. A dashboard that does not answer the HTTP check prints a note and does not change the code |
 | 1 | A named step failed; the message names the cause and the check to run |
 | 2 | Bad invocation — `HOST` unset, or the binary is missing |
+
+These are the script's codes. `make` itself exits 2 whenever the script fails
+and prints the script's code in its error line.
 
 ### Examples
 
@@ -58,7 +63,7 @@ make deploy HOST=metrics.example.com SYSMON_ADDR=:9090
 Bind one interface instead of all of them, on a network you do not control:
 
 ```bash
-make deploy HOST=metrics.example.com SYSMON_ADDR=10.0.0.5:8081
+make deploy HOST=metrics.example.com SYSMON_ADDR=192.0.2.5:8081
 ```
 
 `SYSMON_ADDR` is applied only when `sysmon.env` does not yet exist on the target.
@@ -84,7 +89,8 @@ make deploy HOST=metrics.example.com BIN_DIR=/opt/sysmon/bin CONF_DIR=/opt/sysmo
 ```
 
 The unit is rewritten on the target to match, so it starts the binary the deploy
-actually wrote.
+actually wrote. `CONF_DIR` moves `sysmon.env` only: the service reads
+`sysmon.yaml` from `/etc/go-sysmon` whatever `CONF_DIR` says.
 
 ### Running the script without Make
 
@@ -93,8 +99,11 @@ build, and requires `bin/sysmon-server` to exist:
 
 ```bash
 make build-server
-HOST=metrics.example.com USER=deploy bash scripts/deploy.sh
+HOST=metrics.example.com SSH_USER=deploy bash scripts/deploy.sh
 ```
+
+The script reads the account from `SSH_USER`; `make deploy` fills that in from
+`USER`. Leave it unset to use the account `ssh` picks.
 
 ## `make deploy-binary`
 
@@ -110,6 +119,10 @@ make deploy-binary HOST=user@host DEST=/opt/bin
 |---|---|---|
 | `HOST` | *(required)* | Target, optionally `user@host` |
 | `DEST` | `/usr/local/bin` | Install directory |
+| `SSH_OPTS` | `-o BatchMode=yes -o ConnectTimeout=10` | Passed to `ssh`, not to `scp` |
+
+The account needs `sudo` on the target. The target must be `x86_64`; its glibc
+version is printed and not compared.
 
 Then start it yourself:
 
@@ -117,7 +130,7 @@ Then start it yourself:
 ssh metrics.example.com '/usr/local/bin/sysmon-server serve --addr :8081'
 ```
 
-That process dies with the SSH session. Use `make deploy` for anything you
+That process runs in the foreground of the SSH session. Use `make deploy` for anything you
 expect to still be running tomorrow.
 
 ## What the two targets install
@@ -153,7 +166,8 @@ journalctl -u go-sysmon.service -f            # follow the log
 journalctl -u go-sysmon.service -p warning    # just the problems
 ```
 
-To see what the installed binary can read on that host:
+To see what the installed binary can read on that host, as the account you run
+it from:
 
 ```bash
 /usr/local/bin/sysmon-server doctor

@@ -1,6 +1,6 @@
 # Monitor — implementation contract
 
-> **Status: NORMATIVE** · Scope: `pkg/monitor` · Last verified: 2026-10-09
+> **Status: NORMATIVE** · Scope: `pkg/monitor` · Last verified: 2026-12-23
 > Conflicts with this document are defects. Fix them here first.
 
 Design, subscriber semantics and the thread-safety inventory are in
@@ -17,9 +17,9 @@ Design, subscriber semantics and the thread-safety inventory are in
 | `(*Monitor).Start() error` | Begins polling; `MonitorAlreadyRunningError` if running. Waits out a stop in progress. Clears the previous run's latest snapshot and advances the generation |
 | `(*Monitor).Stop() error` | Cancels the loop, waits for it to exit, then closes the `Done` of that run's subscribers; `MonitorNotRunningError` if not running. The last reading stays readable |
 | `(*Monitor).Running() bool`, `Interval() time.Duration`, `Generation() uint64` | `Interval` and `Generation` are atomic reads; `Running` takes the lifecycle mutex |
-| `(*Monitor).Snapshot() (*types.Snapshot, error)` | The latest published reading |
-| `(*Monitor).Consecutive() (prev, cur *types.Snapshot, err error)` | The latest reading and the one before it, as a pair; `NoSnapshotYetError` while running with nothing collected, `MonitorNotRunningError` when stopped with nothing |
-| `(*Monitor).Subscribe() *Subscriber` / `Unsubscribe(id uint64)` | `Subscriber{ID uint64, Ch chan *types.Snapshot (cap 4), Done chan struct{}}`; `Chan()` accessor |
+| `(*Monitor).Snapshot() (*types.Snapshot, error)` | The latest published reading; `NoSnapshotYetError` while running with nothing collected, `MonitorNotRunningError` when stopped with nothing |
+| `(*Monitor).Consecutive() (prev, cur *types.Snapshot, err error)` | The latest reading and a baseline of the one before it, as a pair. The baseline holds only the timestamp, the boot time and the memory figures. Same errors as `Snapshot` |
+| `(*Monitor).Subscribe() *Subscriber` / `Unsubscribe(id uint64)` | `Subscriber{ID uint64, Ch chan *types.Snapshot (cap 4), Done chan struct{}}` |
 | `(*Monitor).SetInterval(d time.Duration) error` | `InvalidIntervalError` if `d <= 0`; takes effect on the loop's next iteration, last write wins |
 | `(*Monitor).SetDecorator(d Decorator) error` / `Decorator()` | One decorator per monitor. `nil` clears. The same value again is a no-op; a different one is `DecoratorInstalledError`. Installing re-decorates the published snapshot |
 | `(*Monitor).Restamp()` | No return value. Re-applies the decorator's `Identify` to the published snapshot and broadcasts it before returning; a no-op when nothing changed |
@@ -33,7 +33,7 @@ Errors are typed values from `pkg/types`; none is built with `fmt.Errorf`.
   under `pubMu`. Collection runs outside that lock.
 - A subscriber sent a snapshot can read it back through `Snapshot()`; a
   subscription taken mid-broadcast may be sent the current reading again, never
-  an older one (#214).
+  an older one.
 - Broadcast never blocks: a full subscriber buffer drops its oldest snapshot.
 - A restamp is the same reading (same `timestamp`, counters and alerts), not a
   new one.
@@ -58,7 +58,7 @@ None of its own. The caller passes the interval; `sysmon serve` takes it from
 `pkg/monitor` is unit-tested with a fake `Snapshotter` and an injectable ticker
 (`newTicker`), so no test sleeps on wall-clock time or touches hardware. Run it
 with `make test-monitor`; its integration suite is
-`make integration-test-monitor` (see [testing/integration.md](../testing/integration.md)).
+`make integration-test-monitor` (see [Integration tests](../testing/engineering.md#integration-tests)).
 
 ## Observability
 
