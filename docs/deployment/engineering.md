@@ -52,7 +52,7 @@ out falls back to a working value instead of passing an empty flag. The unit
 passes all three as flags, which outrank `sysmon.yaml`, so `server.addr` and
 `server.interval_ms` there have no effect under this unit. Everything else is in
 `/etc/go-sysmon/sysmon.yaml`, which the deploy never writes; see
-[configuration](../server/configuration.md).
+[configuration](../configuration/user.md).
 
 **Precedence, first deploy:** `SYSMON_ADDR` from the command line → shipped
 default in `sysmon.env.example`.
@@ -83,8 +83,8 @@ than changing it.
 7. **The service runs as an unprivileged account with exactly two capabilities**,
    `CAP_SYS_ADMIN` and `CAP_DAC_OVERRIDE`, in both the ambient and the bounding
    set, plus the `disk` group. See
-   [Privileges](architecture.md#privileges) for what each one opens and why
-   `CAP_SYS_RAWIO` is withheld.
+   [Privileges](architecture.md#privileges) for what each one opens and what
+   withholding `CAP_SYS_RAWIO` means for SATA and SAS disks.
 
 ## Failure semantics
 
@@ -95,7 +95,7 @@ the `doctor` report write nothing and are advisory.
 
 | Exit | Condition |
 |---|---|
-| 0 | Service installed, active, not restarting, and answering HTTP |
+| 0 | Service installed, active and not restarting. The HTTP check does not change the code |
 | 1 | A named step failed; the message says which and what to check |
 | 2 | Bad invocation — `HOST` unset, or `bin/sysmon-server` missing |
 
@@ -152,9 +152,9 @@ file-backed pages of the binary are charged elsewhere. Memory is roughly flat in
 the poll rate; CPU is roughly linear in it.
 
 - **Read `nr_throttled`, not an average.** Collection is bursty: every fifth
-  tick also runs the medium-tier collectors, and every thirtieth the slow tier. A hard `CPUQuota` freezes the
-  cgroup mid-burst, which stalls the Go GC and the listener (#65), so the unit
-  uses `CPUWeight`.
+  tick also runs the medium-tier collectors, and every thirtieth the slow tier.
+  A hard `CPUQuota` freezes the cgroup mid-burst, which stalls the Go GC and the
+  listener, so the unit uses `CPUWeight`.
 - **Read `MemoryHigh` and `MemoryMax` as one setting.** The kernel enforces
   `max` first, so a watermark at or above the hard limit is unreachable and
   `memory.events` `high` reads zero. `sysmon-server doctor` reports the pair as

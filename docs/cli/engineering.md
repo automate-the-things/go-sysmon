@@ -34,7 +34,7 @@ helpers are `FormatBytes` and `FormatPercent` (`format.go`), and
 - The first write error is remembered by `errWriter` and returned once at the
   end of the render, so `sysmon storage | head -5` exits non-zero.
 - `serve` installs its `SIGINT`/`SIGTERM` handler before starting anything or
-  binding the socket (#106), so a stop during startup shuts down cleanly.
+  binding the socket, so a stop during startup shuts down cleanly.
 
 ## Error semantics
 
@@ -43,6 +43,7 @@ helpers are `FormatBytes` and `FormatPercent` (`format.go`), and
 | Any command returns an error | `main` prints `Error: <message>` to stderr and exits 1 |
 | Log file cannot be closed | The same report, exit 1, even if the command succeeded |
 | `serve --interval` ≤ 0 | `types.InvalidIntervalError` |
+| `serve --interval` or `server.interval_ms` from 1 to 499 | `config.IntervalBelowFloorError` |
 | `serve` config or TLS pair unusable | The error from the config manager / `server.NewWithConfig` (`types.TLSConfigError`) |
 | `sysmon` with a display but a non-`desktop` build | `launchGUI` returns `types.GUIUnavailableError`; the root command falls back to `overview`. Any other GUI error is returned |
 
@@ -69,7 +70,7 @@ settings is flag, then `SYSMON_*` environment, then the YAML file
 - `make test-cli` and `make test-cmd-sysmon` run one package each;
   `make integration-test-cli` and `make integration-test-cmd-sysmon` run the
   integration suite in the devcontainer
-  ([testing/integration.md](../testing/integration.md)).
+  ([Integration tests](../testing/engineering.md#integration-tests)).
 
 ## Observability
 

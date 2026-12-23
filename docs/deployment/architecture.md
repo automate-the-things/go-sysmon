@@ -40,7 +40,7 @@ to anything except the machine deploying to it.
 
 sysmon ships a `Dockerfile` and a `docker-compose.yml`, and running it in a
 container is a supported way to use the program
-([../server/container.md](../server/container.md)). It is not what this feature
+([Containers](../server/user.md#containers)). It is not what this feature
 does, and the reason is the kind of host this deploys to.
 
 A container gives isolation you then have to spend back. A monitor that can
@@ -122,13 +122,13 @@ defaults and loses nothing but the operator's own edits.
 
 The service also reads `/etc/go-sysmon/sysmon.yaml`, which holds the alert,
 fleet, Prometheus and BMC settings
-([configuration](../server/configuration.md)). The deploy neither creates nor
+([configuration](../configuration/user.md)). The deploy neither creates nor
 changes it, and the service runs on its defaults without it.
 
 ## Liveness: the watchdog
 
 `Type=exec` reports a unit active while the binary exists. It says nothing about
-whether a request can be answered (#65).
+whether a request can be answered.
 
 The unit is `Type=notify` with `WatchdogSec=60`. The service pings at half that,
 and **only when both of these held in the same interval**:
@@ -178,7 +178,7 @@ capabilities**, and each is there for a device node:
 |---|---|
 | `PrivateDevices=no` | Shows the host's `/dev` to the service. `/dev/nvmeN`, `/dev/sdX` and `/dev/ipmi0` are hidden otherwise, and no grant reaches them. |
 | `SupplementaryGroups=disk` | Opens the `root:disk 0660` block nodes, such as `/dev/sdX`. |
-| `AmbientCapabilities=CAP_SYS_ADMIN CAP_DAC_OVERRIDE` | `CAP_SYS_ADMIN` lets the service make the NVMe admin passthrough ioctl (SMART on `/dev/nvmeN`) and the MegaRAID passthrough (drives behind a PERC). `CAP_DAC_OVERRIDE` lets it open those `root:root 0600` nodes, and `/dev/ipmi0` for the [drive-slot](../collector/drive-slots.md) IPMI fallback. |
+| `AmbientCapabilities=CAP_SYS_ADMIN CAP_DAC_OVERRIDE` | `CAP_SYS_ADMIN` lets the service make the NVMe admin passthrough ioctl (SMART on `/dev/nvmeN`) and the MegaRAID passthrough (drives behind a PERC). `CAP_DAC_OVERRIDE` lets it open those `root:root 0600` nodes, and `/dev/ipmi0` for the [drive-slot](../collector/architecture.md#drive-slots) IPMI fallback. |
 | `CapabilityBoundingSet=CAP_SYS_ADMIN CAP_DAC_OVERRIDE` | Has to list the ambient set. An empty bounding set drops it. |
 
 Every other metric surface reads the same as root and unprivileged: CPU
@@ -194,13 +194,12 @@ the service never serves a file it reads. `CAP_SYS_ADMIN` is broad. The
 syscall filter, `RestrictNamespaces=`, the `ProtectKernel*=` lines and
 `NoNewPrivileges=` stay in place to fence it.
 
-**`CAP_SYS_RAWIO` is deliberately withheld.** It enables the SG_IO/HDIO ATA
-passthrough for SATA/SAS SMART. On some RAID-backed disks (Dell BOSS M.2
-virtual disks, PERC-backed SAS disks) that path's `HDIO_DRIVE_CMD` ioctl
-overruns its buffer and the service segfaults in a restart loop (#20). Leave
-the capability out until that is fixed and re-verified on that hardware.
-Without it, an ATA disk's `smart_status` is `unreadable` and its `smart_reason`
-starts "refused by the kernel".
+**`CAP_SYS_RAWIO` is withheld.** The kernel requires it for the ATA passthrough
+(`HDIO_DRIVE_CMD`, then SG_IO) that reads SMART from `/dev/sdX`. Without it, a
+directly attached SATA or SAS disk has the `smart_status` `unreadable`, and its
+`smart_reason` starts "refused by the kernel". Reading with the capability is
+not confirmed on RAID-backed boot disks, such as Dell BOSS M.2 virtual disks.
+NVMe drives and drives behind a MegaRAID controller do not need it.
 
 **SMBIOS DIMM detail** (module manufacturer, part number, serial, speed, form
 factor). The collector reads `/sys/firmware/dmi/tables/DMI`, which is `0400
@@ -247,18 +246,35 @@ own.
 The binary's own default is `:8080`. The deployed default is `:8081`, because
 8080 is the port other services on a shared host are most likely to want.
 
-The routes are listed in the [server API reference](../server/api.md). For
-someone auditing a host, they fall into these groups:
+These are all the routes the listener answers. None asks for a credential. The
+[server API reference](../server/api.md) has the full request and response
+shapes.
 
-| Routes | What they return |
-|---|---|
-| `/` | The dashboard |
-| `/api/snapshot`, `/api/snapshot/history`, `/api/summary`, `/api/events` | This host's state, once or as a stream |
-| `/api/interval` | The poll interval. `POST` changes it, within a fixed set from 500 ms to 60 s |
-| `/api/config` | This node's effective settings |
-| `/api/fleet`, `/api/fleet/...` | The other nodes this one polls |
-| `/api/history`, `/api/history/metrics` | Ranges read from the configured Prometheus |
-| `/api/version`, `/metrics`, `/healthz`, `/readyz` | Build, Prometheus exposition, liveness and readiness |
+| Route | Accepts | Returns |
+|---|---|---|
+| `GET /` | nothing | The dashboard and its static files |
+| `GET /api/snapshot` | nothing | This host's latest snapshot |
+| `GET /api/snapshot/history` | nothing | The latest snapshot without the process list and the per-CPU flags |
+| `GET /api/summary` | nothing | The node summary that a fleet aggregator polls |
+| `GET /api/events` | `deltas=1` for changes only | A server-sent event stream of snapshots |
+| `GET /api/interval` | nothing | The poll interval and the fleet poll interval |
+| `POST /api/interval` | JSON up to 1 KiB: `interval_ms` (500, 1000, 5000, 10000, 15000, 30000 or 60000) and `scope` (`local`, the default, or `fleet`) | The intervals now in force |
+| `GET /api/config` | nothing | The effective settings and the source of each. File paths, URLs and the BMC user name read `(configured)` or `(not set)` |
+| `GET /api/fleet` | `q`, `offset`, `limit`, `anchor` | One page of the polled nodes, and the roll-up |
+| `GET /api/fleet/rollup` | nothing | The fleet roll-up alone |
+| `GET /api/fleet/subtree` | nothing | The node index and roll-up for a parent aggregator |
+| `GET /api/fleet/nodes` | `name`, repeated, 1 to 1000 times | The named nodes |
+| `GET /api/fleet/{name}/snapshot` | a node name | That node's full snapshot, fetched from it on demand |
+| `GET /api/fleet/{name}/config` | a node name | That node's settings view, fetched from it on demand |
+| `GET /api/history/metrics` | nothing | The metrics that can be charted, and whether history is enabled |
+| `GET /api/history` | `metric`, `node`, `start`, `end`, `step` | One metric over at most 90 days, read from the configured Prometheus |
+| `GET /api/version` | nothing | Version, commit and build date |
+| `GET /metrics` | nothing | The latest snapshot in Prometheus text format |
+| `GET /healthz` | nothing | 200 while the process answers |
+| `GET /readyz` | nothing | 200 when readings are fresh, 503 with the reason when not |
+
+`POST /api/interval` is the only route that changes anything. The change lasts
+until the service restarts or reloads its configuration.
 
 ### Outbound
 
@@ -267,13 +283,14 @@ to nothing off the host. These settings make it dial out:
 
 | Setting | Connects to |
 |---|---|
-| `fleet.peers` | Each peer's sysmon server ([fleet](../server/fleet.md)) |
-| `prometheus.remote_write_url` | The remote-write receiver ([Prometheus](../server/prometheus.md)) |
+| `fleet.peers` | Each peer's sysmon server ([fleet](../fleet/architecture.md)) |
+| `prometheus.remote_write_url` | The remote-write receiver ([Prometheus](../prometheus-metrics/user.md)) |
 | `prometheus.query_url` | The Prometheus server that history is read from |
-| `bmc.redfish_url` | The host's management controller, over HTTPS ([drive slots](../collector/drive-slots.md#configuration)) |
+| `bmc.redfish_url` | The host's management controller, over HTTPS ([drive slots](../collector/architecture.md#drive-slots)) |
 
-On the host itself it connects to a container runtime's Unix socket, when there
-is one, and to systemd's notification socket.
+On the host itself it connects to the Docker or Podman Unix socket, when there
+is one, to systemd's notification socket, and to its own listener for the
+[watchdog](#liveness-the-watchdog) check.
 
 ## Trust boundaries
 
@@ -304,7 +321,8 @@ no shell, no home directory and no sudo rights.
   workstation integrations, installed by `make install-extension-cinnamon` on
   the machine that has the desktop on it. They have no meaning on a headless
   host and the deploy will not put them there.
-- **It does not install a container runtime, and does not use one.**
+- **It does not install a container runtime, and does not run in one.** Where a
+  runtime is present, the service reads container and image totals from it.
 - **It does not migrate anything.** There is no prior state to carry forward, on
   the first deploy or the hundredth.
 - **It does not remove or reconfigure anything already on the host.** It adds

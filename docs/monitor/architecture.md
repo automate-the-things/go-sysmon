@@ -75,7 +75,7 @@ things follow, and consumers rely on both.
   publication, even though `Snapshot()` already answered with it. It is never
   sent an older one. So a consumer that reads `Snapshot()` and then subscribes
   can receive the same reading once more, and must not count it as a new
-  publication (#214).
+  publication.
 
 ## Changing the interval
 

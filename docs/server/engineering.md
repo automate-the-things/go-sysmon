@@ -1,6 +1,6 @@
 # Server — implementation contract
 
-> **Status: NORMATIVE** · Scope: `pkg/server`, `cmd/sysmon/cmd_serve.go`, `serve_*.go`, `pkg/config` · Last verified: 2026-12-23
+> **Status: NORMATIVE** · Scope: `pkg/server`, `cmd/sysmon/cmd_serve.go`, `serve_*.go`, `pkg/config`, `pkg/alert`, `pkg/metrics`, `pkg/prom`, and the exported surface of `pkg/fleet`, `pkg/nodename` and `pkg/outbound` · Last verified: 2026-12-23
 > Conflicts with this document are defects. Fix them here first.
 
 Design, TLS, headers and deadlines are in [architecture.md](architecture.md);
@@ -20,12 +20,128 @@ endpoints in [api.md](api.md). This page is the contract a change must keep.
 | `(*Server).UsesTLS() bool`, `Addr() string` | Scheme and bound address (`""` before bind) |
 | `(*Server).ServeHTTP` | The server is an `http.Handler`, so an embedder can mount it and terminate TLS itself |
 | `server.DefaultSecurityHeaders()` | A fresh copy of the default header set |
-| `server.NewDeltaStream(mon, log) *DeltaStream` | The delta protocol without HTTP; nothing runs until `Run`. See [delta-streaming.md](delta-streaming.md) |
+| `server.NewDeltaStream(mon, log) *DeltaStream` | The delta protocol without HTTP; nothing runs until `Run`. See [Delta streaming](architecture.md#delta-streaming) |
 | `(*DeltaStream).Run(ctx, emit)` | Subscribes and passes each frame to `emit`; blocks until `ctx` is cancelled or the monitor stops. A nil `emit` returns at once |
 | `(*DeltaStream).Shutdown()` | Stops the publishing loop and releases every subscriber |
 | `server.Emit` | `func(name string, payload []byte)`: `name` is `full` or `delta`, `payload` the encoded JSON envelope |
 
-A worked example of embedding the server is in [embedding.md](embedding.md).
+A worked example of embedding the server is under
+[Embedding](#embedding).
+
+### Configuration package
+
+`pkg/config`:
+
+| Name | Role |
+|---|---|
+| `Config`, `Server`, `Alerts`, `Override`, `Fleet`, `FleetTLS`, `Peer`, `Prometheus`, `BMC` | The decoded settings |
+| `Defaults` | The built-in defaults |
+| `NewLoader`, `Loader.SetFlag`, `Loader.Load` | Merge the layers and report which one supplied each key |
+| `NewManager`, `Manager.Current`, `Manager.Reload`, `Manager.Watch`, `Manager.View` | Hold the live configuration, swap it, watch the file, and build the settings view. `Reload` returns the changed boot-only keys it deferred |
+| `Manager.OnValidate`, `Manager.OnReload` | Register a `Validator`, which can refuse a configuration before it is published, and an `Applier`, which pushes it into a component after |
+| `ParseTrustedProxies`, `RedactPeerView`, `CheckHistoryCadence`, `ReservedLabelNames` | Proxy parsing, peer-settings redaction, the history cadence check, and the names an external label may not use |
+
+A reload swaps the pointer `Manager.Current` returns. Long-lived components
+read it each cycle rather than keeping a copy. The configuration is published
+before the appliers run, so an applier that refuses it returns an `ApplyError`
+with the new values already in the settings view.
+
+The withheld settings are listed once, in `withheld` in `pkg/config/keys.go`.
+
+A file that cannot be used is reported as a typed error
+(`pkg/config/errors.go`), such as `ConfigParseError`, `ConfigUnreadableError`,
+`ConfigEmptyError`, `RetiredConfigKeyError`, `IntervalBelowFloorError` and
+`TrustedProxyError`.
+
+### Alert package
+
+`pkg/alert` evaluates the [alert rules](../alerts/user.md#rules):
+
+| Name | Role |
+|---|---|
+| `New`, `Evaluator` | The evaluator. It holds the state that spans snapshots, such as when an alert was first seen, and starts empty in each process |
+| `Evaluator.Evaluate` | Takes the thresholds, a snapshot and the time, and returns the firing alerts |
+| `Evaluator.Raise`, `Evaluator.Clear` | Raise and clear an alert decided outside a snapshot, such as `history_cadence_unchartable` |
+| `RAIDNotOperational` | Whether an array state means it serves no I/O. The rule and the fleet roll-up share it |
+| `Rule*` constants, `CategoryHost` | The rule names, and the Host tab's category |
+
+### Fleet packages
+
+The design is in [Fleet architecture](../fleet/architecture.md). `pkg/fleet`:
+
+| Name | Role |
+|---|---|
+| `New`, `Poller`, `Poller.Run` | Poll the peers until told to stop. `ConfigFunc` and `LocalFunc` supply the configuration and this node's own readings |
+| `Poller.View`, `Poller.Rollup`, `Poller.Nodes`, `Poller.Subtree` | Build the answers of the fleet endpoints |
+| `Poller.PeerSnapshot`, `Poller.PeerConfig`, `Poller.RelayHistory`, `Poller.Resolve` | Drill in, and route a request to the child that owns a node |
+| `Poller.Observe`, `Poller.GateHistory` | Hand each history reading to a `Reading` function, and let a `HistoryGate` refuse a peer |
+| `Poller.SetClient`, `Poller.SetPollInterval` | Replace the HTTP client and override the poll interval, not below `MinPollInterval` |
+| `ParseQuery`, `ParseNames`, `ParseAncestry`, `ParseBudget` | Parse the request parameters and tree headers |
+| `Summarize`, `LocalSummary`, `HistorySnapshot` | Reduce a snapshot to a summary or a history payload |
+
+Failures are typed: `UnknownPeerError`, `NoReadingError`, `PeerMovedError`,
+`PeerStatusError`, `PeerRequestError`, `PlaintextPeerError`,
+`NameConflictError`, `FleetLoopError`, `TreeTooDeepError`, `SubtreeInvalidError`,
+`RelayStatusError` and others in the same package.
+
+`pkg/nodename`: `Validate` checks a node name and returns an `InvalidError`;
+`Rule` is the rule in words and `Quote` prints a refused name safely.
+
+`pkg/outbound`: `NewClient` and `NewTLSClient` build the HTTP clients that refuse
+a redirect off the configured endpoint, through `Check`, with a `RedirectError`.
+`TLS` holds the certificate settings.
+
+### Metrics packages
+
+What the operator sees is in
+[Prometheus and history](../prometheus-metrics/user.md).
+
+`pkg/metrics`: `Write` emits every host series of a snapshot to a `Sink`, for
+`/metrics` and remote write alike. `TextWriter` is the sink that renders the
+text format, and `SampleSink` (`prometheus` tag) the one that feeds remote
+write. `Bool01` turns a boolean into 0 or 1.
+
+`pkg/prom`:
+
+| Name | Role |
+|---|---|
+| `NewExporter`, `Exporter.Run`, `Exporter.Submit`, `Exporter.Stats` | Sample this node, queue peers' readings, push, and report delivery health |
+| `NewWriter`, `Writer.Write`, `NewBuilder` | Send one remote-write request, and assemble its series |
+| `NewQuerier`, `Querier.QueryRange`, `Querier.Lookback`, `Querier.RateGap` | Read a range back, and measure the lookback and the sample spacing |
+| `Catalog`, `Lookup`, `Metric.Expr` | The fixed catalog and its PromQL |
+| `ValidateRange`, `StepFor` | Check a range and choose its step |
+
+Failures are typed: `RemoteWriteError` (with `Retryable`), `RequestError`,
+`QueryError`, `DecodeError`, `UnknownMetricError`, `UnknownNodeError`,
+`InvalidRangeError`, `LookbackUnpublishedError` and others in
+`pkg/prom/errors.go`. A configuration whose readings would be too far apart to
+chart is a `config.HistoryCadenceError`.
+
+- **The text exposition is written directly**, not through the Prometheus client
+  library. Every value is a plain gauge or counter already held in finished
+  form, so the library would add a large dependency tree for no gain. Label
+  values come from the host, so they are escaped as the format specifies:
+  backslash, double quote and line feed become `\\`, `\"` and `\n`, and every
+  other byte, including non-ASCII UTF-8, is written verbatim. `HELP` text
+  escapes only backslash and line feed.
+- **The remote-write protobuf is written by hand**, which keeps the Prometheus
+  server module out of the build. The encoder is pinned against golden bytes
+  produced by the real `prompb` encoder (`pkg/prom/testdata/`).
+- **Peer readings are queued for the exporter** and dropped, counted, when the
+  queue is full, so a slow Prometheus cannot slow the poller.
+- **A redirect that changes the request's method is refused.** Go follows a 301,
+  302 or 303 answering a `POST` with a `GET` and no body (RFC 9110 §15.4), so
+  the write would be reported as successful and the batch lost. 307 and 308 keep
+  the method and body and are followed.
+- **The two build shapes are guarded.** One import in one untagged file would put
+  `pkg/prom` back into the desktop binary and still compile.
+  `TestPrometheusTagExcludesProm` walks the import graph with build constraints
+  applied and fails if `cmd/sysmon`, `pkg/server` or `pkg/metrics` can reach
+  `pkg/prom` without the tag. `TestPrometheusTagIncludesProm` requires
+  `cmd/sysmon` to import `pkg/prom` directly when the tag is set, because it
+  reaches the package through `pkg/server` regardless. `make test` runs the suite
+  in both shapes and `make build-both` compiles both. See
+  [Build shapes](../testing/architecture.md#build-shapes).
 
 ### Supervision packages
 
@@ -91,30 +207,197 @@ Handler-level status codes for every endpoint are in [api.md](api.md).
 
 ## Configuration
 
-Precedence, highest first: command-line flag, `SYSMON_*` environment variable
-(key path upper-cased with dots as underscores, e.g. `SYSMON_SERVER_ADDR`,
-`SYSMON_ALERTS_DISK_FULL_PCT`), the YAML file (`/etc/go-sysmon/sysmon.yaml` or
-`--config`; missing is not an error), built-in defaults (`config.Defaults()`).
-
-| Key | Default | Applied |
-|---|---|---|
-| `server.addr` | `:8080` | restart |
-| `server.interval_ms` | `1000` | live on reload |
-| `server.tls_cert`, `server.tls_key` | *(none)* | restart |
-| `server.trusted_proxies` | *(none)* | restart; see [deployment.md](deployment.md#trusted-proxies) |
-| `server.watch` | `false` | restart; re-reads the file when it changes on disk; an empty file seen by the watcher is refused and the running configuration kept |
-| `bmc.redfish_url` | *(none)* | restart; the BMC's `https` origin. Needs `bmc.username` and `bmc.password_file` |
-| `bmc.username`, `bmc.password_file` | *(none)* | restart; the password is read from the file on each poll |
-| `bmc.ca_file` | *(none)* | restart; the authority that verifies the BMC's certificate |
-| `bmc.insecure_skip_verify` | `false` | restart; accepts any BMC certificate |
-| `bmc.timeout_ms` | `10000` | restart; bounds each request to the BMC |
-| `fleet.*`, `alerts.*`, `prometheus.*` | see [configuration.md](configuration.md) | per key; settings needing a restart are logged as deferred |
+Precedence, highest first: command-line flag, `SYSMON_*` environment variable,
+the YAML file, built-in defaults (`config.Defaults()`). Every key, its default
+and whether a reload applies it are in
+[Configuration](../configuration/user.md#every-key). Changed settings that need
+a restart are logged as deferred.
 
 ## Persistence
 
 None in the server. History, when enabled, is written to an external
 Prometheus-compatible store and queried back; see
-[prometheus.md](prometheus.md).
+[Prometheus metrics](../prometheus-metrics/user.md).
+
+## Embedding
+
+go-sysmon is a library as well as a binary. An application can collect the
+host itself, serve the dashboard's API from its own process, or both. The
+pieces are the ones `sysmon serve` wires together:
+
+| Package | Role |
+|---|---|
+| `pkg/collector` | Reads the host. `SystemCollector.Snapshot` returns one `types.Snapshot` |
+| `pkg/monitor` | Polls a `monitor.Snapshotter` on an interval and publishes the latest reading to every reader |
+| `pkg/server` | Serves the published reading over HTTP: the API, the event stream and, when given assets, the dashboard |
+
+`pkg/server` never reads the host itself. Every response comes from the
+monitor ([architecture](architecture.md#every-response-is-the-poll-the-monitor-last-published)),
+so the program decides what a snapshot is by choosing the `Snapshotter`.
+
+`test/integration/server/embed_test.go` and `test/integration/library/` run
+these shapes against a real host.
+
+### A monitor over the host
+
+`monitor.New` takes anything with `Snapshot() (*types.Snapshot, error)`. The
+collector returns a value and takes a context, so a small adapter,
+`hostSnapshotter` in the example below, connects the two.
+
+`collector.NewSystemCollector` takes the `*slog.Logger` the collectors report
+through. The monitor polls at the interval it is given until `Stop`.
+
+### Mounting the server on your own router
+
+`*server.Server` is an `http.Handler`. An application that owns its listener,
+its TLS and its routes mounts it like any other handler and never calls
+`Start`. Build the server before starting the monitor, so no reading is
+published before the server has decorated it with its build and alert fields.
+
+```go
+package main
+
+import (
+	"context"
+	"log"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/jeremyhahn/go-sysmon/pkg/collector"
+	"github.com/jeremyhahn/go-sysmon/pkg/monitor"
+	"github.com/jeremyhahn/go-sysmon/pkg/server"
+	"github.com/jeremyhahn/go-sysmon/pkg/types"
+)
+
+type hostSnapshotter struct{ sc *collector.SystemCollector }
+
+func (h hostSnapshotter) Snapshot() (*types.Snapshot, error) {
+	snap, err := h.sc.Snapshot(context.Background())
+	if err != nil {
+		return nil, err
+	}
+	return &snap, nil
+}
+
+func main() {
+	sc := collector.NewSystemCollector(slog.Default())
+	mon, err := monitor.New(hostSnapshotter{sc: sc}, time.Second)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	// No address: this server is only ever used as a handler.
+	// nil assets serves the API without the dashboard.
+	srv := server.New(mon, "", nil)
+
+	if err := mon.Start(); err != nil {
+		log.Fatal(err)
+	}
+	defer func() {
+		if err := mon.Stop(); err != nil {
+			log.Print(err)
+		}
+	}()
+
+	mux := http.NewServeMux()
+	mux.Handle("/sysmon/", http.StripPrefix("/sysmon", srv))
+	log.Fatal(http.ListenAndServe("127.0.0.1:8080", mux))
+}
+```
+
+`/sysmon/api/snapshot` then answers with the latest reading. The prefix is
+stripped because the server routes at its own root; the dashboard's URLs are
+relative, so it works under any prefix
+([Under a sub-path](user.md#under-a-sub-path)).
+
+Every response carries the [security headers](architecture.md#security-headers).
+`server.Config.SecurityHeaders` replaces or removes them, starting from
+`server.DefaultSecurityHeaders()`. HSTS is sent when the request reached the
+handler over TLS, so an application that terminates TLS itself gets it with no
+setting.
+
+### Letting the server listen
+
+`server.NewWithConfig` takes an address, TLS and the rest of `server.Config`
+and returns an error for a configuration it cannot serve. `Listen` binds and
+returns the address, which is how a program that asks for port 0 learns its
+port; `Start` serves until `Stop`, and returns nil after a graceful stop.
+
+```go
+srv, err := server.NewWithConfig(server.Config{
+	Monitor: mon,
+	Addr:    "127.0.0.1:0",
+})
+if err != nil {
+	return err
+}
+addr, err := srv.Listen()
+if err != nil {
+	return err
+}
+log.Printf("serving on %s", addr)
+
+done := make(chan error, 1)
+go func() { done <- srv.Start() }()
+
+// On shutdown: stop the monitor first, so open event streams end,
+// then stop the server.
+_ = mon.Stop()
+ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+defer cancel()
+if err := srv.Stop(ctx); err != nil {
+	return err
+}
+return <-done
+```
+
+Stopping the monitor first matters: an event stream never ends by itself, and
+the monitor's stop is what tells each stream to send `bye` and return
+([architecture](architecture.md#shutdown)).
+
+`server.Config.TLS` takes a PEM pair, a `*tls.Config`, or a
+`GetConfigForClient` hook resolved per handshake; the choices are described
+under [TLS](architecture.md#tls). `srv.UsesTLS()` reports whether the server
+will speak TLS.
+
+### What an embedded server does not do
+
+- It reads no configuration file and watches nothing. The application passes
+  what it wants in `server.Config`, including `Config.Config` for alert
+  thresholds.
+- It does not start or stop the monitor. The application owns both lifetimes.
+- It authenticates no request
+  ([access control](architecture.md#a-word-on-access-control)). An application
+  that mounts it decides who can reach the prefix.
+
+## Make targets
+
+The build and release targets are in [Building](user.md#building). These are the
+targets for working on the code:
+
+| Target | What it does |
+|---|---|
+| `make build-frontend` | Frontend assets only (`npm install`, check, build) |
+| `make dev` | Wails dev mode, with hot reload |
+| `make test` | The unit suite in every build shape, under `-race` |
+| `make test-<pkg>`, `coverage-<pkg>`, `integration-test-<pkg>`, `bench-<pkg>` | One package; see [Coverage](../testing/engineering.md#coverage) |
+| `make coverage` | Every package against the 90% floor |
+| `make integration-test` | The full suite in the devcontainer (`build/docker/devcontainer`); needs Docker |
+| `make test-e2e` | Playwright, against a real browser. `tests/subpath.spec.ts` checks the [sub-path](user.md#under-a-sub-path) layout through a real path-stripping proxy |
+| `make tools` | Installs any analysis tool not at its Makefile pin |
+| `make lint` | gofmt, `go vet`, golangci-lint, the pin checks and the Playwright spec type-check |
+| `make check-latest` | Online: fails when any pin is behind its latest stable release; see [Toolchain](../testing/architecture.md#toolchain) |
+| `make fmt` | Rewrites files with gofmt |
+| `make vulncheck` | govulncheck across dependencies and the standard library |
+| `make audit` | `npm audit` on the frontend |
+| `make ci` | The whole local gate, from the targets the CI workflow calls |
+| `make ci-fast` | The same, without containers and browsers |
+| `make install-extension-cinnamon` | Installs the panel applet |
+| `make clean` | Removes build artifacts |
+
+Analysis tools are pinned once, in the Makefile, and every lint and scan target
+refuses a binary at any other version.
 
 ## Test strategy
 
@@ -125,7 +408,7 @@ generated in the test. `architecture_test.go` guards the import rule;
 `sseclient_test.go` exercises the stream. Run `make test-server` and
 `make test-cmd-sysmon`; integration and Playwright:
 `make integration-test-server`, `make test-e2e`
-([testing/integration.md](../testing/integration.md)).
+([Integration tests](../testing/engineering.md#integration-tests)).
 
 ## Observability
 

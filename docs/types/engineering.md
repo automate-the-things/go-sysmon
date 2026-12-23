@@ -1,7 +1,7 @@
-# Types reference
+# Types — implementation contract
 
-> **Status: REFERENCE** · Last verified: 2026-12-23
-> The wire contract of `pkg/types`, and where each group of types lives.
+> **Status: NORMATIVE** · Scope: the wire contract of `pkg/types`, and where each group of types lives · Last verified: 2026-12-23
+> Conflicts with this document are defects. Fix them here first.
 
 `pkg/types` holds every structure the rest of the project shares. The collector
 fills them, the monitor passes them around, the server encodes them and the
@@ -21,15 +21,15 @@ This page states the rules that hold across all of them.
 
 The dashboard's TypeScript is generated from these declarations. After changing
 a struct, run `make generate` and commit the result; `make lint` fails
-otherwise. Both files are marked DO NOT EDIT:
+otherwise. Do not edit either file:
 
 | File | What it is |
 |---|---|
 | `cmd/sysmon/frontend/src/lib/types.generated.ts` | The interfaces the page reads snapshots with |
 | `cmd/sysmon/frontend/src/lib/schema.generated.ts` | The runtime schema each arriving frame is validated against |
 
-[GUI architecture](../gui/architecture.md) describes how the schema is used and
-how strict it is.
+[GUI architecture](../gui/architecture.md#wire-types-and-frame-validation)
+describes how the schema is used and how strict it is.
 
 ## The wire contract
 
@@ -44,7 +44,7 @@ is not in the JSON at all is absent, which is a different answer from zero; see
 A field whose legal values are a closed set is a named Go type with typed
 constants, and its TypeScript union is generated from those constants. Never
 declare such a field as a plain `string`: the generator cannot see a set that no
-type names (#202).
+type names.
 
 | Type | Values |
 |---|---|
@@ -58,7 +58,7 @@ type names (#202).
 | `HistoryUnit` | `percent`, `bytes`, `bytes_per_second`, `celsius`, `watts`, `count` |
 | `Presence` | `present`, `absent`, `unknown` |
 | `SMARTStatus` | see [DiskInfo](#diskinfo) |
-| `DriveSlotSource`, `DriveSlotHealth` | see [drive slots](../collector/drive-slots.md) |
+| `DriveSlotSource`, `DriveSlotHealth` | see [drive slots](../collector/architecture.md#drive-slots) |
 
 ### Units
 
@@ -83,7 +83,7 @@ fields need more than their name:
 
 Every slice reaches the wire as a JSON array, never as `null`: a host with none
 of something sends `[]`. A nil Go slice would encode as `null`, and the
-dashboard calls `.map` and `.length` on these lists (#151).
+dashboard calls `.map` and `.length` on these lists.
 
 `types.ReplaceNilSlices` does it. It walks a value by reflection and replaces
 every nil slice it reaches through structs, pointers, slices and arrays, so a
@@ -94,7 +94,7 @@ finished and before it is shared:
 |---|---|
 | `collector.SystemCollector.Snapshot` | every snapshot, served or printed by the CLI |
 | the monitor, before it publishes | anything a `Snapshotter` returns, with its alerts attached |
-| `fleet`, as a peer's response is decoded | a peer that sends `null` |
+| `fleet`, as a peer's response is decoded and when it composes its own view | a peer that sends `null`; the fleet view |
 | the server's `writeJSON` | every REST response built per request |
 
 It writes only to nil slices, so a later pass over shared data only reads it.
@@ -200,7 +200,8 @@ The rules below are the ones a consumer gets wrong from the field names alone.
   swapping. For that, take the difference of two readings of `swap_in_pages`
   and `swap_out_pages`.
 
-[Prometheus](../server/prometheus.md) lists the metrics these become.
+[Prometheus metrics](../prometheus-metrics/user.md) lists the metrics these
+become.
 
 ### DiskInfo
 
@@ -238,8 +239,9 @@ are zero and the resource is still available.
 
 `container_runtime` and `hypervisor` are `StackDetection` values, and decide
 whether the dashboard shows its Containers and Virtualization tabs. Only
-`absent` hides a tab. [Virtualization](../collector/virtualization.md) describes
-the evidence and the rest of the fields.
+`absent` hides a tab.
+[Virtualization](../collector/architecture.md#virtualization) describes the
+evidence and the rest of the fields.
 
 ## Errors
 

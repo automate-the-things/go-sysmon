@@ -3,12 +3,36 @@
 > **Status: NORMATIVE** · Scope: `cmd/sysmon` · Last verified: 2026-12-23
 > Conflicts with this document are defects. Fix them here first.
 
-The binary is `sysmon` (desktop build) or `sysmon-server` (portable build);
-both carry every subcommand. Each verb's behaviour, output and examples are in
-[reference.md](reference.md); this page is the index of what exists.
+The binary is `sysmon` (desktop build) or `sysmon-server` (portable build).
+Both carry every verb.
 
 All commands work without a server: they collect locally. `serve` is the only
 verb that starts one.
+
+## Verbs at a glance
+
+| Verb | Purpose |
+|---|---|
+| *(none)* | The GUI or `overview`; see [automatic mode selection](#automatic-mode-selection) |
+| [`overview`](#overview) | Whole-system summary |
+| [`host`](#host) | Hostname, OS, platform, kernel, uptime, boot time |
+| [`cpu`](#cpu) | Topology, per-core usage, temperatures, power |
+| [`memory`](#memory) | RAM, swap, DIMM table |
+| [`storage`](#storage) | Disks, SMART and NVMe health, partitions |
+| [`network`](#network) | Interfaces, bridges, bonds, wifi |
+| [`gpu`](#gpu) | NVIDIA, AMD and Intel GPUs |
+| [`npu`](#npu) | Compute accelerators |
+| [`containers`](#containers) (alias `container`) | Container accounting read from cgroups |
+| [`vms`](#vms) (alias `vm`) | Guests seen from the hypervisor process |
+| [`images`](#images) (alias `image`) | Container image inventory |
+| [`doctor`](#doctor) | What this build can do on this machine, and fixes |
+| [`serve`](#serve) | HTTP server and dashboard |
+| [`healthcheck`](#healthcheck) | Probe a running server |
+| [`version`](#version) | Version, commit, build date |
+| [`completion`](#completion) | Shell completion script |
+
+No verb takes positional arguments except `completion`, which takes the shell.
+No flag is required.
 
 ## Global flags
 
@@ -21,40 +45,413 @@ verb that starts one.
 | `--log-level` | string | `info` | `debug`, `info`, `warn`, `error` |
 | `--log-format` | string | `text` | `text` or `json` |
 
-## Verbs
-
-| Verb | Purpose | Own flags |
-|---|---|---|
-| *(none)* | GUI if a display is present and the build has it, else `overview` | |
-| `overview` | Whole-system summary | |
-| `host` | Hostname, OS, platform, kernel, uptime, boot time | |
-| `cpu` | Topology, per-core usage, temperatures, power | `--index` |
-| `memory` | RAM, swap, DIMM table | `--index` (DIMM) |
-| `storage` | Disks, SMART/NVMe health, partitions | `--index` |
-| `network` | Interfaces, bridges, bonds, wifi | `--index` |
-| `gpu` | NVIDIA, AMD and Intel GPUs | `--index` |
-| `npu` | Compute accelerators: identity, residency, utilisation, per-client use | `--index` |
-| `containers` (alias `container`) | Cgroup-derived container accounting | `--index` |
-| `vms` (alias `vm`) | Guests seen from the hypervisor process | `--index` |
-| `images` (alias `image`) | Container image inventory (queries the runtime API) | `--sort`, `--filter`, `--unused`, `--limit` |
-| `doctor` | What this build can do on this machine, and fixes | |
-| `serve` | HTTP server and dashboard | [server/cli.md](../server/cli.md#sysmon-serve) |
-| `healthcheck` | Probe `/readyz` where `serve` listens; exit 0 only on a 200 | [server/cli.md](../server/cli.md#sysmon-healthcheck) |
-| `version` | Version, commit, build date | |
-| `completion` | Shell completion script: `bash`, `zsh`, `fish` or `powershell` | see `--help` |
-
-No verb takes positional arguments except `completion`, which takes the shell.
-`--index` is an `int`, default `-1` (show all), 0-based. No flag is required.
+```bash
+sysmon --log-file /var/log/sysmon/run.log --log-level debug doctor
+```
 
 ## Exit codes
 
-`0` on success, `1` on any error, an unknown verb or flag included (printed as `Error: <message>` on stderr).
+| Code | Meaning |
+|---|---|
+| `0` | Success |
+| `1` | Any error, an unknown verb or flag included. The message is on stderr as `Error: <message>` |
 
-## Examples
+## How a run behaves
+
+### Automatic mode selection
+
+Run `sysmon` with no verb and it decides:
+
+1. If a display server is present (`DISPLAY` or `WAYLAND_DISPLAY` is set) *and*
+   the binary was built with the `desktop` tag, the GUI window opens.
+2. Otherwise you get `overview` as a one-shot.
+
+The server build always takes the second path, because it has no GUI compiled
+in.
+
+### One-shot mode
+
+Without `--refresh`, a command takes two readings 500 ms apart and prints the
+second, the way `top -n1` and `mpstat` do. CPU usage and every other rate
+(network, disk, swap paging) is the difference of two readings, so a single
+reading cannot show one. A figure the second reading still could not measure,
+such as a core whose `/proc/stat` line was malformed, prints as `-`, never as 0.
+
+The second reading also waits for the BMC's drive-bay poll to finish, so a slow
+BMC can delay the output, by at most two minutes.
+
+### Refresh mode
+
+`--refresh N` takes seconds, decimals allowed. The terminal clears between
+frames, and every metric is read again for each frame rather than served from
+cache. Ctrl+C stops it.
+
+The sleep is the interval minus the time that collection and rendering took, so
+`--refresh 1` means one frame per second. The first frame has no earlier reading
+to measure rates against, so CPU usage reads `-` until the second.
 
 ```bash
-sysmon cpu --index 0 --json | jq '.cpus[0]'
 sysmon --refresh 2 network
-sysmon images --unused --sort size --limit 10
-sysmon --log-file /var/log/sysmon/run.log --log-level debug doctor
+```
+
+## System commands
+
+### overview
+
+A full system summary: host, CPU, memory, storage, GPU, network, processes,
+thermal, fans and PSI.
+
+```bash
+sysmon overview
+sysmon --json overview          # JSON output
+sysmon --refresh 1 overview     # refresh every second
+```
+
+### host
+
+Hostname, OS, platform, kernel, uptime and boot time.
+
+```bash
+sysmon host
+sysmon host --json
+```
+
+## Hardware commands
+
+### cpu
+
+Model, topology, frequency range, cache, microcode, and a usage bar per core
+with its temperature and voltage alongside. Below that, RAPL package power and
+the thermal throttle counters.
+
+Throttle counters are cumulative since boot. A non-zero value means the CPU has
+throttled at some point, not that it is throttling now.
+
+The temperature table lists each reading's package (`Pkg`, numbered from 0 as
+the kernel does), core number and label. Every package numbers its cores from
+0, so on a host with more than one package the label names the package too:
+
+```
+CPU Temperatures:
+   Pkg  Core  Label              Temp      High      Crit
+     0     0  P0 · Core 0       50.0°C         -         -
+     1     0  P1 · Core 0       60.0°C         -         -
+```
+
+A single-package host keeps the driver's plain label, `Core 0`. The dashboard
+names cores the same way.
+
+| Flag | Type | Default | Description |
+|---|---|---|---|
+| `--index` | int | `-1` | CPU to display (0-based); `-1` shows all |
+
+```bash
+sysmon cpu
+sysmon --refresh 0.5 cpu                      # twice a second
+sysmon cpu --index 0 --json | jq '.cpus[0]'   # one CPU
+```
+
+### memory
+
+RAM and swap, the buffer, cache and slab breakdown, and a table of the physical
+modules: manufacturer, part number, type, speed, rank, voltage.
+
+Per-DIMM temperature needs the `spd5118` or `jc42` driver bound to the SMBus.
+Most systems do not bind it by default, and sysmon never does it for you; see
+[Sensors](../collector/architecture.md#sensors). Without it the column stays
+empty rather than reporting zero.
+
+| Flag | Type | Default | Description |
+|---|---|---|---|
+| `--index` | int | `-1` | DIMM to display (0-based); `-1` shows all |
+
+```bash
+sysmon memory
+sysmon memory --index 1
+```
+
+### storage
+
+Every disk with its model, capacity, usage and health: SMART status, NVMe wear
+level and remaining spare, estimated life left, temperature, power-on hours,
+total data read and written, media errors. Then the partition layout.
+
+Reading SMART takes two things: opening the device node, and permission to send
+the drive a passthrough command. The `disk` group covers the first for nodes such as
+`/dev/sda`. The second needs `CAP_SYS_ADMIN` for NVMe and MegaRAID drives and
+`CAP_SYS_RAWIO` for directly attached SATA drives. Root has all of it. Being able to `cat`
+the device therefore does not mean SMART will work. Where it does not, the
+health columns are empty and [`doctor`](#doctor) gives the reason.
+
+| Flag | Type | Default | Description |
+|---|---|---|---|
+| `--index` | int | `-1` | Disk to display (0-based); `-1` shows all |
+
+```bash
+sysmon storage
+sysmon storage --index 0
+```
+
+### network
+
+Every interface: its kind, MAC, addresses, link speed, duplex, driver, MTU,
+traffic counters, and error and drop counts. Bridges list their ports, bonds
+list their slaves, and wifi adapters carry signal and noise.
+
+The state is two values, like `[UP/down]`. The first is the administrative flag,
+the second is what the link is doing. A NIC with no cable is up and down at the
+same time.
+
+| Flag | Type | Default | Description |
+|---|---|---|---|
+| `--index` | int | `-1` | Interface to display (0-based); `-1` shows all |
+
+```bash
+sysmon network
+sysmon network --index 0
+```
+
+### gpu
+
+Driver and VBIOS versions, compute mode, performance state, PCI topology,
+utilisation bars for GPU, memory, encoder and decoder, memory, temperatures,
+fan, power draw against its limit, clocks, PCIe throughput and ECC counters.
+
+NVIDIA cards are read through NVML and report all of the above. AMD and Intel
+cards are read from sysfs, which exposes considerably less.
+
+| Flag | Type | Default | Description |
+|---|---|---|---|
+| `--index` | int | `-1` | GPU to display (0-based); `-1` shows all |
+
+```bash
+sysmon gpu
+sysmon gpu --index 0
+```
+
+### npu
+
+Compute accelerators in the kernel accel class (`/sys/class/accel`): name,
+driver, vendor, PCI address, power state, clocks and governor, NUMA node and
+local CPUs, and temperature and power where the driver registers an hwmon node.
+Then two bars that measure different things:
+
+- **Residency** is the share of the interval the device was powered up. It is
+  not workload: an NPU something holds awake sits near 100% while idle.
+- **Utilization** is compute engine busy time from the DRM usage stats in
+  `fdinfo`, per engine and per client process. `intel_vpu` does not publish
+  them, so on an Intel NPU it reads 0 however busy the hardware is.
+
+A suspended NPU is not woken to read its driver counters. They are shown as
+cached with their age, or as not sampled on a one-shot run against an idle
+device. Clients owned by other users are listed only when run as root. See
+[Compute accelerators](../collector/architecture.md#compute-accelerators-npus).
+
+| Flag | Type | Default | Description |
+|---|---|---|---|
+| `--index` | int | `-1` | NPU to display (0-based); `-1` shows all |
+
+```bash
+sysmon npu
+sysmon npu --index 0 --json
+```
+
+## Container and VM commands
+
+### containers
+
+Alias: `container`.
+
+Containers running on the host, with CPU, memory, PID and I/O accounting per
+container. The accounting is read from cgroups, so it works without access to
+the Docker or containerd daemon.
+
+`CPU` is a percentage of a single core, matching the `docker stats` convention:
+a container saturating two cores reports 200%.
+
+The table includes the CPU quota, throttling percentage, peak memory and
+uptime. Below it, an **Attention** block lists any container that is throttled,
+has been OOM-killed, peaked at its memory limit, is under stall pressure, or is
+swapping.
+
+The first line says whether the node has a container runtime at all, the same
+answer that decides whether the dashboard shows its Containers tab (see
+[runtime and hypervisor detection](#runtime-and-hypervisor-detection)):
+
+```
+Runtime:    present (containerd, docker)
+```
+
+`--json` adds it as `container_runtime`, beside `cgroup_version`, `runtimes`
+and `containers`.
+
+| Flag | Type | Default | Description |
+|---|---|---|---|
+| `--index` | int | `-1` | Container to display (0-based); `-1` shows all |
+
+```bash
+sysmon containers
+sysmon containers --index 2 --json
+```
+
+### vms
+
+Alias: `vm`.
+
+Virtual machines running on the host, described from the hypervisor process:
+guest name, UUID, vCPUs, configured and resident memory, and the host NICs and
+disk images backing the guest. Metrics from inside the guest are not reported.
+
+Memory is reported twice: the guest's configured RAM, and the hypervisor's
+resident set on the host. The second is normally lower, because guest memory is
+faulted in lazily.
+
+The first line says whether the node has a VM stack at all, and `--json` adds
+it as `hypervisor` beside `vms`:
+
+```
+Hypervisor: unknown — /proc is mounted hidepid=2, which hides other users' processes from sysmon
+```
+
+| Flag | Type | Default | Description |
+|---|---|---|---|
+| `--index` | int | `-1` | VM to display (0-based); `-1` shows all |
+
+```bash
+sysmon vms
+sysmon vms --index 0 --json
+```
+
+### images
+
+Alias: `image`.
+
+Container images, their sizes, how much space can be reclaimed, and where the
+runtime stores them on disk.
+
+The inventory comes from the Docker or Podman API socket, so the account needs
+access to that socket. The runtime walks every layer and volume to answer, which
+takes several seconds on a host with a large image library. The command gives up
+after 90 seconds. If the runtime rejects the query, the command exits with that
+error instead of listing images with zero sizes.
+
+Other commands also ask the socket for the runtime's own details when they can
+open it. Only `images` waits for the disk-usage query.
+
+It prints the same `Runtime:` line as `containers`. `--json` is the runtime's
+fields at the top level, with `container_runtime` added beside them.
+
+| Flag | Type | Default | Description |
+|---|---|---|---|
+| `--sort` | string | `size` | `size`, `shared`, `tag`, `id`, `created` or `used`. Numeric keys order largest first. Any other key is an error |
+| `--filter` | string | *(none)* | Show only images whose tag or ID contains this text (case-insensitive) |
+| `--unused` | bool | `false` | Show only images no container references |
+| `--limit` | int | `0` | Show at most this many images; `0` shows all |
+
+Anything these flags hide is reported below the table. The summary totals always
+cover every image. The inventory itself lists at most 500 images.
+
+```bash
+sysmon images --unused --sort size --limit 10   # the 10 biggest reclaimable images
+sysmon images --filter grafana                  # one repository
+sysmon images --sort created                    # newest first
+```
+
+### Runtime and hypervisor detection
+
+`containers`, `images` and `vms` report the detection the API serves as
+`virtualization.container_runtime` and `virtualization.hypervisor`. In `--json`
+the field has the API's shape: `state`, `evidence` and `reason`. In text it is
+one line:
+
+| State | Line |
+|---|---|
+| `present` | `present (stack, stack)`, each stack found once, in evidence order |
+| `absent` | `absent`: every place the software could be was checked |
+| `unknown` | `unknown — reason` |
+
+A snapshot from a build without detection prints
+`unknown — not reported by this build`; it is not a claim of absence. What
+counts as evidence, and when absence is proved, is in
+[Virtualization](../collector/architecture.md#virtualization).
+
+## Diagnostic commands
+
+### doctor
+
+What this build can do on this machine, and how to fix what it cannot. Nothing
+is installed or changed. It checks the build, the desktop GUI, SMART and disk
+health, memory modules, container metrics, the image inventory and resource
+limits.
+
+Each check reports `ok`, `degraded` or `unavailable`, with a remedy where it
+has one.
+
+**What the SMART check counts.** It counts the devices that could answer:
+
+- A device-mapper node, and a drive that reports it implements no SMART, are
+  left out and counted separately as devices that cannot answer.
+- A device behind a RAID controller is counted. Its status means only that it
+  did not answer directly, and it may be a passthrough disk.
+- The drives behind that controller are counted too, although they are not
+  block devices and appear in no disk list. The detail line says how many there
+  are: `readable on 10 of 12 device(s) that can report it (6 behind a RAID
+  controller)`.
+
+**How it picks the SMART remedy.** The remedy follows the reason the device
+gave. A refused *open* is file permissions, which the `disk` group fixes. A
+refused *passthrough* is a capability check that no group membership satisfies.
+When devices fail for different reasons, the most common is shown and the rest
+are counted.
+
+A host where nothing can report SMART is `unavailable`, not `degraded`, and gets
+no remedy, because there is nothing to fix.
+
+```bash
+sysmon doctor
+sysmon doctor --json
+```
+
+### version
+
+The build version, git commit and build date.
+
+```bash
+sysmon version
+sysmon version --json
+```
+
+### completion
+
+A shell completion script for `bash`, `zsh`, `fish` or `powershell`. Run
+`sysmon completion <shell> --help` for the install steps of that shell.
+
+```bash
+sysmon completion bash > ~/.sysmon-completion.bash
+source ~/.sysmon-completion.bash
+```
+
+## Server commands
+
+The flags, signals and exit status of both verbs are in
+[server/cli.md](../server/cli.md).
+
+### serve
+
+Starts the HTTP server for the dashboard and the API, streaming snapshots as
+server-sent events. The smallest `--interval` is 500 ms.
+
+```bash
+sysmon serve --addr :8080 --interval 1000
+```
+
+### healthcheck
+
+Requests `/readyz` where `serve` listens and exits `0` only on a `200`. The
+container image uses it as its `HEALTHCHECK`. The address is resolved as `serve`
+resolves it (flags, `SYSMON_SERVER_*`, the config file, defaults), and a
+wildcard host is probed on loopback.
+
+```bash
+sysmon healthcheck --addr :8080 --timeout 3s
 ```

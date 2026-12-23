@@ -19,7 +19,7 @@ Runs until `SIGINT` or `SIGTERM`. No positional arguments.
 | `--interval` | int | `1000` | no | Polling interval in milliseconds; at least `500` (`IntervalBelowFloorError`) |
 | `--tls-cert` | string | *(none)* | with `--tls-key` | PEM certificate; enables HTTPS |
 | `--tls-key` | string | *(none)* | with `--tls-cert` | PEM key matching `--tls-cert` |
-| `--trusted-proxies` | strings | *(none)* | no | CIDR prefixes of reverse proxies whose `Forwarded` / `X-Forwarded-*` headers are believed; repeat or comma-separate. See [deployment.md](deployment.md#trusted-proxies) |
+| `--trusted-proxies` | strings | *(none)* | no | CIDR prefixes of reverse proxies whose `Forwarded` / `X-Forwarded-*` headers are believed; repeat or comma-separate. See [Trusted proxies](user.md#trusted-proxies) |
 | `--config` | string | `/etc/go-sysmon/sysmon.yaml` | no | YAML configuration; a missing file is not an error |
 
 Global `--log-file`, `--log-level` and `--log-format` apply. `--json`,
@@ -69,7 +69,7 @@ Dynamic TLS (`GetConfigForClient`) is a Go-library option, not a flag; see
 Requests `/readyz` from the server this host's `serve` would run, once, and
 exits. Starts nothing and validates nothing beyond loading the configuration.
 No positional arguments. The container image's `HEALTHCHECK` runs it; see
-[container.md](container.md#healthcheck).
+[Healthcheck](user.md#healthcheck).
 
 | Flag | Type | Default | Required | Description |
 |---|---|---|---|---|
