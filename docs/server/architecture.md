@@ -1,7 +1,7 @@
 # Server architecture
 
-> **Status: REFERENCE** · Last verified: 2026-10-09
-> As-built description of the server package.
+> **Status: NORMATIVE** · Scope: `pkg/server`, its routes, deadlines, TLS, assets and headers · Last verified: 2026-12-23
+> Conflicts with this document are defects. Fix them here first.
 
 `pkg/server` puts the metrics on HTTP. It collects nothing itself — every
 response comes from the monitor.
@@ -10,15 +10,30 @@ response comes from the monitor.
 
 | Method | Path            | What it does                                        |
 |--------|-----------------|-----------------------------------------------------|
-| GET    | `/`             | The dashboard, or a plain status line when no assets are embedded |
-| GET    | `/api/snapshot` | The latest snapshot as JSON                         |
-| GET    | `/api/summary`  | This node's fleet summary, from its two latest snapshots |
-| GET    | `/api/snapshot/history` | The latest snapshot without process list or CPU flags, for fleet history |
-| GET    | `/api/events`   | A server-sent events stream of snapshots            |
-| GET    | `/api/fleet/subtree` | This aggregator's node index and composable roll-up, for its parent |
-| GET    | `/api/fleet/nodes` | Named nodes of this fleet, for a parent filling a page |
-| GET    | `/api/interval` | The monitor's current polling interval              |
-| POST   | `/api/interval` | Changes the polling interval                        |
+| Method | Path | What it does |
+|---|---|---|
+| GET | `/` | The dashboard, or a plain status line when no assets are embedded |
+| GET | `/api/snapshot` | The latest snapshot as JSON |
+| GET | `/api/snapshot/history` | The latest snapshot without process list or CPU flags, for fleet history |
+| GET | `/api/summary` | This node's fleet summary, from its two latest snapshots |
+| GET | `/api/events` | A server-sent events stream of snapshots |
+| GET | `/api/interval` | The monitor's current polling interval |
+| POST | `/api/interval` | Changes the polling interval |
+| GET | `/api/fleet` | A page of the fleet's cached peer summaries |
+| GET | `/api/fleet/rollup` | The whole-fleet roll-up |
+| GET | `/api/fleet/subtree` | This aggregator's node index and composable roll-up, for its parent |
+| GET | `/api/fleet/nodes` | Named nodes of this fleet, for a parent filling a page |
+| GET | `/api/fleet/{name}/snapshot` | A peer's published snapshot, fetched from the peer |
+| GET | `/api/fleet/{name}/config` | A peer's settings view, fetched from the peer |
+| GET | `/api/config` | This node's settings view |
+| GET | `/api/history` | A metric's history from the Prometheus backend |
+| GET | `/api/history/metrics` | The metrics history can be queried for |
+| GET | `/api/version` | Build version, commit and date |
+| GET | `/metrics` | Prometheus exposition of the latest snapshot |
+| GET | `/healthz` | Liveness |
+| GET | `/readyz` | Readiness |
+
+Request and response shapes are in the [API reference](api.md).
 
 ## Every response is the poll the monitor last published
 
@@ -30,9 +45,9 @@ the Prometheus exporter at `/metrics`. `/api/summary` and `/api/snapshot/history
 read the same state through `Monitor.Consecutive()`, which pairs it with the
 collection before it. `/api/fleet` serves a page of the fleet poller's cached
 peer summaries, and `/api/fleet/rollup` the whole-fleet roll-up over them, and `/api/fleet/{name}/snapshot` fetches a peer's published snapshot
-from that peer when someone drills in (#76), which is the peer's own last poll
+from that peer when someone drills in, which is the peer's own last poll
 and not fresh host state; `/api/history` queries storage, which is not host state.
-On a tree of aggregators (#190), a parent serves ordering, search, counts and
+On a tree of aggregators, a parent serves ordering, search, counts and
 routing from the child indexes it polled. The second exception, of the same kind as drill-in, is that only a page's subtree
 summaries are fetched from their children on request, and reused for the poll
 interval. History for a subtree node is relayed to the child that records it.
@@ -82,9 +97,7 @@ published snapshot before its constructor returns.
 The monitor also dates a reading whose Snapshotter left `timestamp` unset,
 since a reading is identified by its timestamp (below).
 
-These were attached by the CLI's own snapshotter until #162, so an embedded
-server streamed none of them and its `/api/events` and `/api/snapshot`
-disagreed. `pkg/server/served_snapshots_test.go` builds both shapes and fails
+`pkg/server/served_snapshots_test.go` builds a server with `sysmon serve`'s wiring and an embedded one and fails
 if any path's snapshot differs from another's in any field.
 
 A reload calls `Monitor.Restamp`, which re-applies the decorator's `Identify`
@@ -115,9 +128,8 @@ Choosing SSE buys three things:
 
 - **The stream stays inside the normal handler chain.** It is an ordinary HTTP
   response, so the same-origin policy, CORS, ordinary middleware and response
-  compression all apply without special cases. A WebSocket handshake bypasses
-  the same-origin policy entirely, which meant any page a user visited could
-  read this server.
+  compression all apply without special cases. A WebSocket handshake is not subject to
+  the same-origin policy, so a WebSocket server must check `Origin` itself.
 - **Compression that actually pays.** Consecutive snapshots are nearly
   identical — same JSON keys, same process names, same interface names, only
   the numbers move. Because the deflate dictionary carries across flushes, each
@@ -188,9 +200,9 @@ long as the kernel will retry, holding a goroutine and a connection with nothing
 to release either.
 
 30 seconds is a release valve, not a service-level target. The slowest
-legitimate response is a history query, which is separately bounded by
-`prometheus.timeout_ms` (10s by default). Raise that above 30s and this deadline
-becomes the tighter of the two.
+legitimate response is a history query. It is bounded by `prometheus.timeout_ms`
+(10s by default) and never by more than 27s, a tenth inside the write
+deadline, so a slow backend is answered with an error rather than cut off.
 
 ## TLS
 
@@ -236,12 +248,11 @@ The dashboard is served from an embedded filesystem by `assetHeaders` in
 content-addressed:
 
 - A name matching `<base>-<hash>.<ext>` under `/assets/` is `immutable` with a
-  long max-age. Today that is the ECharts vendor chunk alone. A new build of it
+  long max-age. A new build of it
   produces a new name, so a cached copy can never be the wrong one.
-- Everything else is `no-cache, must-revalidate`: `index.html`, and — since
-  #55 — the application chunk `/assets/index.js` and its stylesheet
-  `/assets/index.css`, which now carry fixed names so that two branches
-  touching the frontend no longer collide on three generated paths at once.
+- Everything else is `no-cache, must-revalidate`: `index.html`, and the
+  application chunk `/assets/index.js` and its stylesheet `/assets/index.css`,
+  which carry fixed names.
   A stale copy of any of these runs old code against a new server, so they must
   be revalidated on every load.
 
@@ -339,13 +350,14 @@ func NewWithConfig(cfg Config) (*Server, error)
 
 Pass `nil` for `assets` to run API-only. Both constructors install the
 [security headers](#security-headers). The server implements `http.Handler`,
-so it drops straight into `httptest.Server` — and an application embedding
+so it drops straight into `httptest.Server`, and an application embedding
 go-sysmon can mount it on its own router and terminate TLS itself, ignoring
-`Start` entirely.
+`Start` entirely; see [embedding](embedding.md).
 
 ## A word on access control
 
-There is none. No authentication.
+The server authenticates no request. Every route answers any client that can
+reach the listener.
 
 The event stream is subject to the same-origin policy, so a random web page
 cannot read it cross-origin. That is not a substitute for authentication:
