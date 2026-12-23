@@ -378,7 +378,7 @@ targets for working on the code:
 
 | Target | What it does |
 |---|---|
-| `make build-frontend` | Frontend assets only (`npm install`, check, build) |
+| `make build-frontend` | Frontend assets only (`npm ci` when the install is out of date, check, build) |
 | `make dev` | Wails dev mode, with hot reload |
 | `make test` | The unit suite in every build shape, under `-race` |
 | `make test-<pkg>`, `coverage-<pkg>`, `integration-test-<pkg>`, `bench-<pkg>` | One package; see [Coverage](../testing/engineering.md#coverage) |
@@ -386,7 +386,7 @@ targets for working on the code:
 | `make integration-test` | The full suite in the devcontainer (`build/docker/devcontainer`); needs Docker |
 | `make test-e2e` | Playwright, against a real browser. `tests/subpath.spec.ts` checks the [sub-path](user.md#under-a-sub-path) layout through a real path-stripping proxy |
 | `make tools` | Installs any analysis tool not at its Makefile pin |
-| `make lint` | gofmt, `go vet`, golangci-lint, the pin checks and the Playwright spec type-check |
+| `make lint` | gofmt, `go vet` and golangci-lint in every build shape, actionlint, and the repository's `check-*` gates, among them the version pins, the frontend lockfile's registry and the Playwright spec type-check |
 | `make check-latest` | Online: fails when any pin is behind its latest stable release; see [Toolchain](../testing/architecture.md#toolchain) |
 | `make fmt` | Rewrites files with gofmt |
 | `make vulncheck` | govulncheck across dependencies and the standard library |
