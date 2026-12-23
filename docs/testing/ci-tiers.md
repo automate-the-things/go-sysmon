@@ -1,8 +1,7 @@
 # CI tiers
 
-> **Status: REFERENCE** · Last verified: 2026-11-30
-> As-built description of when each `ci.yml` job runs (#267, handbook
-> `ci-standard.md` §8).
+> **Status: REFERENCE** · Last verified: 2026-12-23
+> As-built description of when each `ci.yml` job runs (#267).
 
 `ci.yml` runs in two tiers. The PR tier is what every pull request waits on.
 The full tier adds the slow and the network-bound suites, and runs where a red
@@ -64,6 +63,9 @@ no Docker.
 
 ## Scheduled runs
 
-`check-latest.yml` is the only workflow with a `schedule:` trigger: it runs
-daily at 05:17 UTC. `desktop.yml`'s real Cinnamon session and a nightly
-full-tier run of `ci.yml` are started with `workflow_dispatch`.
+Two workflows have a `schedule:` trigger: `check-latest.yml` runs daily at
+05:17 UTC, and `codeql.yml` runs every Monday at 05:41 UTC. A nightly
+full-tier run of `ci.yml` is started with `workflow_dispatch`.
+
+`desktop.yml`, the real Cinnamon session, runs on `workflow_dispatch` and on a
+pull request that changes `extensions/`, `test/desktop/` or `pkg/server/`.

@@ -1,6 +1,6 @@
 # Integration tests
 
-> **Status: NORMATIVE** · Scope: integration tests · Last verified: 2026-10-09
+> **Status: NORMATIVE** · Scope: integration tests · Last verified: 2026-12-23
 > Conflicts with this document are defects. Fix them here first.
 
 The integration suites run the real binaries end to end, the way an operator
@@ -16,6 +16,8 @@ build tag, one package per area:
 | `test/integration/server` | Every API endpoint, security headers, static TLS, a reverse proxy, SSE in whole and delta form (decoded with `pkg/delta`), alerts, shutdown, and `pkg/server` embedded as a library |
 | `test/integration/prom` | The `prometheus,nvml` build against a Prometheus stand-in: remote write, history queries, lookback, the history cadence watch, `/metrics` |
 | `test/integration/tools` | `checklatest`, `checkpins`, `buildtags` and `tsgen` against stand-ins for every release source, a Go module proxy, git mirrors and the GitHub REST API |
+| `test/integration/library` | The importable packages (the watchdog, the monitor and the configuration loader) driven the way an embedding application drives them, against real sockets, files and goroutines |
+| `test/integration/projectdocs` | `docs/SPEC.md`, `docs/ROADMAP.md` and the feature folders: well-formed features, a folder for each, a roadmap that agrees with the spec, and links between the documents |
 | `test/integration/collector` | A Docker API stand-in, real qemu and Firecracker-named processes, real container cgroups, network devices in a private namespace, install detection, `sysmon doctor` |
 
 Each suite's `TestMain` is `os.Exit(harness.Main(m))`. The harness builds the
@@ -31,7 +33,11 @@ in-process stand-in for it.
 ## One environment: the devcontainer
 
 The suite runs in one place only, the devcontainer built from
-`build/docker/devcontainer/Dockerfile`. It never runs on the host.
+`build/docker/devcontainer/Dockerfile`. It never runs on the host, with two
+exceptions that read files the devcontainer's build context leaves out and need
+no Docker: `make integration-test-project-docs` reads `docs/`, and
+`make integration-test-ci-pipeline` reads `.github/`
+([CI tiers](ci-tiers.md#what-holds-the-tiers-in-place)).
 
 - The image carries the pinned Go toolchain (the `FROM` line matches `go.mod`,
   which `make check-pins` enforces).
