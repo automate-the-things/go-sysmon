@@ -112,6 +112,13 @@ Three suites run by hand on the host, not in `ci.yml`:
 `make integration-test-lockfile-registry`, which proves on fixtures that
 `make check-lockfile-registry` rejects a package from another registry.
 
+`make check-lockfile-registry` (`scripts/check-lockfile-registry.py`, part of
+`make lint`) fails when a package in `cmd/sysmon/frontend/package-lock.json`
+resolves from anywhere but `https://registry.npmjs.org/`, and names the package
+without printing its URL. The Format, Vet & Lint job also runs it as its own
+step before the frontend install, because an entry from a registry CI cannot
+reach would make that install time out before `make lint` starts.
+
 The latest-version check is its own workflow, `check-latest.yml`, run daily on
 a schedule, with `workflow_dispatch`, and on a PR that changes the check
 ([the daily workflow](#the-daily-workflow)).
