@@ -1,6 +1,6 @@
 # go-sysmon documentation
 
-> **Status: REFERENCE** · Last verified: 2026-10-09
+> **Status: REFERENCE** · Last verified: 2026-12-23
 > Index of the go-sysmon documentation.
 
 How the pieces fit together, what each metric actually measures, and where to
@@ -17,58 +17,64 @@ Every feature, its requirements and its status are in the
 | Component | What it covers |
 |-----------|----------------|
 | [Collector](collector/architecture.md) | Reading metrics from procfs, sysfs, hwmon and ioctls |
-| [Virtualization](collector/virtualization.md) | Containers and VMs, without a runtime socket |
-| [Disk and network detail](collector/disk-and-network.md) | Queue depth, peaks, interface classification, DNS |
-| [Sensors](collector/sensors.md) | Where temperatures, power and PSI come from |
-| [Drive slots](collector/drive-slots.md) | Drive-bay health from the BMC, over Redfish or IPMI |
+| [Virtualization](collector/architecture.md#virtualization) | Containers and VMs, without a runtime socket |
+| [Disk and network detail](collector/architecture.md#disk-and-network) | Queue depth, peaks, interface classification, DNS |
+| [Sensors](collector/architecture.md#sensors) | Where temperatures, power and PSI come from |
+| [Drive slots](collector/architecture.md#drive-slots) | Drive-bay health from the BMC, over Redfish or IPMI |
 | [Monitor](monitor/architecture.md) | Polling, and broadcasting to subscribers |
 | [Server](server/architecture.md) | HTTP, server-sent events and TLS |
-| [Container](server/container.md) | Running in Docker, and what it needs from the host |
+| [Containers](server/user.md#containers) | Running in Docker, and what it needs from the host |
 | [Deployment](deployment/user.md) | Installing it on a remote host as a systemd service |
-| [Alerts, fleet, Prometheus](server/alerting-fleet-config.md) | Thresholds, aggregation, and the optional history path |
-| [Delta streaming](server/delta-streaming.md) | Sending what changed, and never showing a stale number |
+| [Configuration](configuration/user.md) | The YAML file, the environment, flags and reload |
+| [Alerts](alerts/user.md) | Threshold and state rules and per-resource overrides |
+| [Fleet](fleet/architecture.md) | Peers, aggregation and transport security |
+| [Prometheus and history](prometheus-metrics/user.md) | `/metrics`, remote write and range queries |
+| [Embedding](server/engineering.md#embedding) | Running the server inside a Go program |
+| [Delta streaming](server/architecture.md#delta-streaming) | Sending what changed, and never showing a stale number |
 | [API](server/api.md) | Connecting your own client |
-| [CLI](cli/reference.md) | Every command and flag |
+| [CLI](cli/cli.md) | Every command and flag |
 | [GUI](gui/architecture.md) | The Wails desktop app and table conventions |
-| [House style](gui/house-style.md) | Colour, type, spacing and theming — the reference a sibling project implements against |
-| [Types](types/reference.md) | The shared structures everything speaks in |
+| [House style](gui/engineering.md#house-style) | Colour, type, spacing and theming — the reference a sibling project implements against |
+| [Types](types/engineering.md) | The shared structures everything speaks in |
 
 ## Desktop extensions
 
 | Extension | What it does |
 |-----------|--------------|
-| [Cinnamon applet](extensions/cinnamon.md) | Per-core bars and gauges on the panel, full detail in the popup |
-| [System tray](extensions/systray.md) | Live CPU, RAM, swap and GPU in the notification area |
-| [Desktop testing](testing/desktop.md) | How the extensions are tested, in three tiers |
+| [Cinnamon applet](extensions/user.md#cinnamon-applet) | Per-core bars and gauges on the panel, full detail in the popup |
+| [System tray](extensions/user.md#system-tray) | Live CPU, RAM, swap and GPU in the notification area |
+| [Desktop testing](testing/engineering.md#desktop-tests) | How the extensions are tested, in three tiers |
 
 ## Testing
 
 | Topic | What it covers |
 |-------|----------------|
-| [Where testing effort pays](testing/writing-tests.md) | Six rules for where tests catch real defects, with examples |
-| [Coverage](testing/coverage.md) | How unit and integration coverage are measured per package, the 90% floor, and where each package stands |
-| [Integration tests](testing/integration.md) | The devcontainer the integration suite runs in, and its make targets |
-| [Build shapes](testing/build-shapes.md) | Every build-tag set the project ships, and the gates that vet, lint and test each one |
-| [CI tiers](testing/ci-tiers.md) | Which CI jobs every pull request runs, which run only on `main`, on demand or with the `ci:full` label, and how CI Passed gates both |
-| [CI failure artifacts](testing/ci-artifacts.md) | What a failed CI job keeps (Playwright traces, screenshots and error context, Go test logs, desktop session logs) and how to download it |
-| [Latest toolchain](testing/toolchain.md) | Keeping Go, the dev tools, Node.js, the base images and the actions on their latest stable release, and the daily check that files an issue when one falls behind |
+| [Where testing effort pays](testing/engineering.md#writing-tests) | Six rules for where tests catch real defects, with examples |
+| [Coverage](testing/engineering.md#coverage) | How unit and integration coverage are measured per package, the 90% floor, and where each package stands |
+| [Integration tests](testing/engineering.md#integration-tests) | The devcontainer the integration suite runs in, and its make targets |
+| [Build shapes](testing/architecture.md#build-shapes) | Every build-tag set the project ships, and the gates that vet, lint and test each one |
+| [CI tiers](testing/architecture.md#ci-tiers) | Which CI jobs every pull request runs, which run only on `main`, on demand or with the `ci:full` label, and how CI Passed gates both |
+| [CI failure artifacts](testing/architecture.md#ci-artifacts) | What a failed CI job keeps (Playwright traces, screenshots and error context, Go test logs, desktop session logs) and how to download it |
+| [Latest toolchain](testing/architecture.md#toolchain) | Keeping Go, the dev tools, Node.js, the base images and the actions on their latest stable release, and the daily check that files an issue when one falls behind |
 
 ## Building, testing, releasing
 
 | Task | Command |
 |---|---|
-| Run what CI runs | `make ci` (or `make ci-fast` to skip containers and browsers) |
+| Run the CI targets locally | `make ci` (or `make ci-fast` to skip containers and browsers) |
 | Scan Go dependencies and stdlib | `make vulncheck` |
 | Scan the frontend | `make audit` |
 | Build release binaries | `make release-build`, `make release-build-desktop` |
-| Record a change for the next release | Add `changelog.d/<issue>-<slug>.md`, holding the Keep a Changelog subsections it belongs under |
+| Record a change for the next release | Add or extend `changelog.d/<feature>.md`, named after the feature's row in [SPEC.md](SPEC.md), holding the Keep a Changelog subsections it belongs under. A breaking change links [Upgrading](#upgrading) |
 | Cut a release | In a PR: `make changelog-assemble RELEASE=vX.Y.Z-alpha` and set `VERSION` to `X.Y.Z-alpha`. Merging it publishes the release once CI is green ([below](#cutting-a-release)) |
 | Deploy to a host | [deployment/user.md](deployment/user.md) — `make deploy` |
-| Build prerequisites and the bare-binary path | [server/deployment.md](server/deployment.md) |
+| Build prerequisites and the bare-binary path | [server/user.md](server/user.md#deployment) |
 
 The workflows themselves are `.github/workflows/ci.yml`,
-`.github/workflows/auto-release.yml` and `.github/workflows/release.yml`. `make ci` runs the same targets in the same
-order, so a green local run means a green CI run. GitHub is the only forge.
+`.github/workflows/auto-release.yml` and `.github/workflows/release.yml`.
+`make ci` runs the same Makefile targets as `ci.yml`, which also checks signed
+commits and builds and scans the container image. A pull request runs the PR
+tier only ([CI tiers](testing/architecture.md#ci-tiers)). GitHub is the only forge.
 
 `.github/workflows/dependabot-automerge.yml` turns on GitHub's native
 auto-merge (squash) for each Dependabot PR. Branch protection requires
@@ -88,7 +94,7 @@ still names that commit.
 The binaries are built inside the `Dockerfile`'s builder image, not with the
 runner's own C toolchain, and `make check-cpu-baseline` then fails the release
 if one demands a CPU above its architecture's baseline
-([why](server/deployment.md#which-cpus-a-binary-starts-on)).
+([why](server/user.md#deployment)).
 
 Before 1.0 every release becomes GitHub's Latest release and the image's
 `:latest`, `-alpha` included. From 1.0 on only a plain `vX.Y.Z` does, and an
@@ -100,9 +106,9 @@ decision once, and the image and release jobs both follow it.
 A release is a PR that sets `VERSION` and assembles the changelog:
 
 ```bash
-make changelog-assemble RELEASE=v0.3.5-alpha   # folds changelog.d/ into CHANGELOG.md
-printf '0.3.5-alpha\n' > VERSION
-make check-changelog RELEASE=v0.3.5-alpha
+make changelog-assemble RELEASE=vX.Y.Z-alpha   # folds changelog.d/ into CHANGELOG.md
+printf 'X.Y.Z-alpha\n' > VERSION
+make check-changelog RELEASE=vX.Y.Z-alpha
 ```
 
 Merge it. When CI goes green on the merge commit, `auto-release.yml` finds that
@@ -114,27 +120,46 @@ is released: if a newer commit is already on `main`, its own green CI run
 decides.
 
 To re-run a published release, start `release.yml` by hand with the tag
-(`gh workflow run release.yml -f version=v0.3.4-alpha`). Pushing a `v*` tag
+(`gh workflow run release.yml -f version=vX.Y.Z-alpha`). Pushing a `v*` tag
 yourself also still starts it.
+
+## Upgrading
+
+The configuration file is checked when it is loaded, and a file the check
+refuses stops `serve` at startup. A running service that is asked to reload such
+a file keeps its current settings, so fix the file before restarting.
+
+- **Every fleet peer needs a `name:`.** Give it the name that node
+  calls itself: its `fleet.local_name`, else its hostname. For a peer that had
+  no `name:`, its URL's host keeps its card, routes and history unchanged.
+- **Names follow one rule.** A peer named with a URL, or with spaces or
+  other punctuation, is refused. So is a `fleet.local_name` outside the rule
+  and, with `fleet.local_name` unset, a hostname outside it. The rule is in
+  [Fleet](fleet/architecture.md).
+- **An unrecognised key is an error.** Remove or rename a key the error names.
 
 ## Documentation layout
 
-Each feature folder holds the five-file feature-docs set: architecture,
-engineering, CLI, API and user. A file with nothing to say says so in one line
-and points to the page that does.
+A feature folder holds up to five files: architecture, engineering, CLI, API and
+user. A file exists only when it has content.
 
 | Feature | Architecture | Engineering | CLI | API | User |
 |---|---|---|---|---|---|
-| CLI | [architecture](cli/architecture.md) | [engineering](cli/engineering.md) | [cli](cli/cli.md) | [api](cli/api.md) | [user](cli/user.md) |
-| Collector | [architecture](collector/architecture.md) | [engineering](collector/engineering.md) | [cli](collector/cli.md) | [api](collector/api.md) | [user](collector/user.md) |
+| CLI | [architecture](cli/architecture.md) | [engineering](cli/engineering.md) | [cli](cli/cli.md) | | [user](cli/user.md) |
+| Collector | [architecture](collector/architecture.md) | [engineering](collector/engineering.md) | | | [user](collector/user.md) |
 | GUI | [architecture](gui/architecture.md) | [engineering](gui/engineering.md) | [cli](gui/cli.md) | [api](gui/api.md) | [user](gui/user.md) |
-| Monitor | [architecture](monitor/architecture.md) | [engineering](monitor/engineering.md) | [cli](monitor/cli.md) | [api](monitor/api.md) | [user](monitor/user.md) |
+| Monitor | [architecture](monitor/architecture.md) | [engineering](monitor/engineering.md) | | | [user](monitor/user.md) |
 | Server | [architecture](server/architecture.md) | [engineering](server/engineering.md) | [cli](server/cli.md) | [api](server/api.md) | [user](server/user.md) |
-| Deployment | [architecture](deployment/architecture.md) | [engineering](deployment/engineering.md) | [cli](deployment/cli.md) | [api](deployment/api.md) | [user](deployment/user.md) |
+| Deployment | [architecture](deployment/architecture.md) | [engineering](deployment/engineering.md) | [cli](deployment/cli.md) | | [user](deployment/user.md) |
+| Configuration | | | | | [user](configuration/user.md) |
+| Alerts | | | | | [user](alerts/user.md) |
+| Fleet | [architecture](fleet/architecture.md) | | | | |
+| Prometheus metrics | | | | | [user](prometheus-metrics/user.md) |
+| Extensions | | [engineering](extensions/engineering.md) | | | [user](extensions/user.md) |
+| Types | | [engineering](types/engineering.md) | | | |
+| Testing | [architecture](testing/architecture.md) | [engineering](testing/engineering.md) | | | |
 
-The remaining folders (`extensions/`, `testing/`, `types/`) are the older
-topic-folder shape and are unconverted, not exempt: they are migrated one
-feature at a time rather than all at once or in passing. The extra pages inside
-a converted folder (for example `collector/sensors.md` or
-`server/delta-streaming.md`) are topic detail linked from its architecture
-page.
+The Detail column of the [specification](SPEC.md) names the folder for each
+feature. One folder can serve several features: `collector/` holds every host
+metric, and `server/` holds the event stream, TLS, the HTTP API, the library and
+the container image.

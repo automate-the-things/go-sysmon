@@ -1,13 +1,14 @@
 # CLI — using it
 
-> **Status: NORMATIVE** · Scope: `sysmon` command line · Last verified: 2026-10-09
+> **Status: NORMATIVE** · Scope: `sysmon` command line · Last verified: 2026-12-23
 > Conflicts with this document are defects. Fix them here first.
 
 ## Before you start
 
-Build or install the binary ([server/deployment.md](../server/deployment.md)).
+Build or install the binary ([Deployment](../server/user.md#deployment)).
 No server, config file or daemon is needed: every command reads the machine it
-runs on. Some readings need privilege: SMART needs root or the `disk` group.
+runs on. Some readings need privilege. SMART is the main one: root can read it,
+and [`storage`](cli.md#storage) lists what another account needs.
 
 ## First run
 
@@ -33,8 +34,7 @@ window opens; anywhere else you get `overview`.
 | Keep a log | `sysmon --log-file ~/sysmon.log --log-level debug cpu` |
 | Run the dashboard | `sysmon serve --addr :8080` ([server/user.md](../server/user.md)) |
 
-Every verb and flag is in [cli.md](cli.md); what each prints is explained in
-[reference.md](reference.md).
+Every verb and flag, and what each verb prints, is in [cli.md](cli.md).
 
 ## Troubleshooting
 

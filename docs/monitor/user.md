@@ -1,6 +1,6 @@
 # Monitor — using it
 
-> **Status: NORMATIVE** · Scope: polling behaviour as seen by users · Last verified: 2026-10-09
+> **Status: NORMATIVE** · Scope: polling behaviour as seen by users · Last verified: 2026-12-23
 > Conflicts with this document are defects. Fix them here first.
 
 You do not run the monitor directly; it is the poller inside `sysmon serve` and
@@ -12,7 +12,8 @@ the desktop app. What it means for you:
   it for every connected viewer, and takes effect on the next frame.
 - **Choosing a rate.** The dashboard dropdown offers 500 ms, 1 s, 5 s,
   10 s, 15 s, 30 s and 60 s. The starting rate is `--interval` (default 1000 ms)
-  or `server.interval_ms` in the config file, which a reload applies live.
+  or `server.interval_ms` in the config file, which a reload applies live. Both
+  take any value from 500 ms up.
 - **A slow client misses frames, not the server.** If a viewer falls behind it
   skips to the newest reading.
 

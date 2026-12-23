@@ -325,8 +325,8 @@ func TestPrometheus_DocumentedReservedLabelsMatch(t *testing.T) {
 	}{
 		{filepath.Join("deploy", "sysmon.yaml.example"),
 			regexp.MustCompile(`A name go-sysmon already uses \(([^)]*)\)`)},
-		{filepath.Join("docs", "server", "alerting-fleet-config.md"),
-			regexp.MustCompile(`A name that collides with one go-sysmon sets\s+itself \(([^)]*)\)`)},
+		{filepath.Join("docs", "prometheus-metrics", "user.md"),
+			regexp.MustCompile(`A name go-sysmon reserves \(([^)]*)\)`)},
 	} {
 		body, err := os.ReadFile(filepath.Join("..", "..", tt.path))
 		if err != nil {
