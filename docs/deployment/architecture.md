@@ -45,8 +45,8 @@ does, and the reason is the kind of host this deploys to.
 
 A container gives isolation you then have to spend back. A monitor that can
 only see its own namespace is not a monitor, so the container has to run with
-`pid: host`, `network_mode: host` and bind mounts of `/proc`, `/sys` and the
-host's root — at which point the isolation is gone and what remains is a
+`pid: host`, `network_mode: host` and bind mounts of `/sys` and
+`/sys/fs/cgroup` — at which point the isolation is gone and what remains is a
 runtime to install, keep patched and debug. On a machine whose entire job is
 running one or two monitoring daemons, that is a dependency bought for nothing.
 

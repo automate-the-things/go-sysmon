@@ -25,7 +25,7 @@ from the working tree first. Idempotent: run it as often as you like.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `HOST` | *(required)* | Target hostname or address |
+| `HOST` | *(required)* | Target hostname or address, without a `user@` part; the account goes in `USER` |
 | `USER` | `$USER` | SSH account on the target |
 | `SYSMON_ADDR` | `:8081` | Listen address — **first deploy only**, see below |
 | `CONF_DIR` | `/etc/go-sysmon` | Where `sysmon.env` is installed |

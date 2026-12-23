@@ -30,8 +30,10 @@ verb that starts one.
 | [`healthcheck`](#healthcheck) | Probe a running server |
 | [`version`](#version) | Version, commit, build date |
 | [`completion`](#completion) | Shell completion script |
+| `help [verb]` | Help for a verb; the same text as `<verb> --help` |
 
-No verb takes positional arguments except `completion`, which takes the shell.
+No other verb takes positional arguments, except `completion`, which takes the
+shell.
 No flag is required.
 
 ## Global flags
@@ -44,6 +46,7 @@ No flag is required.
 | `--log-file` | string | *(stderr)* | Append logs to this path; parent directories are created |
 | `--log-level` | string | `info` | `debug`, `info`, `warn`, `error` |
 | `--log-format` | string | `text` | `text` or `json` |
+| `-h`, `--help` | bool | `false` | Help for the verb |
 
 ```bash
 sysmon --log-file /var/log/sysmon/run.log --log-level debug doctor
@@ -71,10 +74,10 @@ in.
 
 ### One-shot mode
 
-Without `--refresh`, a command takes two readings 500 ms apart and prints the
-second, the way `top -n1` and `mpstat` do. CPU usage and every other rate
-(network, disk, swap paging) is the difference of two readings, so a single
-reading cannot show one. A figure the second reading still could not measure,
+Without `--refresh`, each command that accepts it takes two readings 500 ms
+apart and prints the second, the way `top -n1` and `mpstat` do. CPU usage and
+every other rate (network, disk, swap paging) is the difference of two readings,
+so a single reading cannot show one. A figure the second reading still could not measure,
 such as a core whose `/proc/stat` line was malformed, prints as `-`, never as 0.
 
 The second reading also waits for the BMC's drive-bay poll to finish, so a slow
@@ -425,6 +428,7 @@ sysmon version --json
 
 A shell completion script for `bash`, `zsh`, `fish` or `powershell`. Run
 `sysmon completion <shell> --help` for the install steps of that shell.
+`--no-descriptions` leaves the descriptions out of the completions.
 
 ```bash
 sysmon completion bash > ~/.sysmon-completion.bash
@@ -433,13 +437,22 @@ source ~/.sysmon-completion.bash
 
 ## Server commands
 
-The flags, signals and exit status of both verbs are in
+The signals, exit status and further examples of both verbs are in
 [server/cli.md](../server/cli.md).
 
 ### serve
 
 Starts the HTTP server for the dashboard and the API, streaming snapshots as
-server-sent events. The smallest `--interval` is 500 ms.
+server-sent events.
+
+| Flag | Type | Default | Description |
+|---|---|---|---|
+| `--addr` | string | `:8080` | Listen address |
+| `--interval` | int | `1000` | Polling interval in milliseconds, at least `500` |
+| `--tls-cert` | string | *(none)* | PEM certificate; enables HTTPS. Needs `--tls-key` |
+| `--tls-key` | string | *(none)* | PEM private key matching `--tls-cert` |
+| `--trusted-proxies` | strings | *(none)* | CIDR prefixes of reverse proxies whose forwarding headers are believed; repeat or comma-separate |
+| `--config` | string | `/etc/go-sysmon/sysmon.yaml` | YAML configuration file; a missing file is not an error |
 
 ```bash
 sysmon serve --addr :8080 --interval 1000
@@ -451,6 +464,14 @@ Requests `/readyz` where `serve` listens and exits `0` only on a `200`. The
 container image uses it as its `HEALTHCHECK`. The address is resolved as `serve`
 resolves it (flags, `SYSMON_SERVER_*`, the config file, defaults), and a
 wildcard host is probed on loopback.
+
+| Flag | Type | Default | Description |
+|---|---|---|---|
+| `--addr` | string | `:8080` | Listen address `serve` was given |
+| `--tls-cert` | string | *(none)* | Certificate `serve` was given; probes over HTTPS |
+| `--tls-key` | string | *(none)* | Private key `serve` was given |
+| `--config` | string | `/etc/go-sysmon/sysmon.yaml` | Configuration file `serve` was given |
+| `--timeout` | duration | `3s` | Give up on the probe after this long |
 
 ```bash
 sysmon healthcheck --addr :8080 --timeout 3s

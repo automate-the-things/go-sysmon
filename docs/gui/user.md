@@ -27,8 +27,9 @@ sysmon serve --addr :8080      # then open http://localhost:8080
   how often the server you are connected to refreshes its nodes; the dropdown
   shows `peers every …` when they refresh more slowly than you asked.
 - **Find a subsystem.** There is a tab per area: Overview, Host, CPU, Memory,
-  Storage and Network, plus GPU, NPU, Virtualization and Containers where the
-  node has them. The process list is on the Host tab.
+  Storage and Network. GPU and NPU appear where the node has that hardware.
+  Virtualization and Containers appear unless the node is known to have no
+  hypervisor or no container runtime. The process list is on the Host tab.
 - **Open a fleet node.** The Fleet tab lists the nodes. Choose one to see its
   pages, and use "Return to fleet dashboard" to come back.
 - **Identify a NIC.** Each physical interface in the network panel has a line

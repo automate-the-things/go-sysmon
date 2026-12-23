@@ -101,8 +101,9 @@ The most recent snapshot, as JSON.
 was cut from. All three are the same values `GET /api/version` reports, and the
 last two are the only ones that identify a build: the release string changes
 only when a release is cut, so every build between two releases carries the
-same one. The three are omitted by a node that does not state its build: an
-absent commit means the node said nothing, never that it agrees with yours.
+same one. On a node that does not state its build, `version` is `""` and the
+other two are omitted: an absent commit means the node said nothing, never that
+it agrees with yours.
 
 `memory.available_bytes`, `memory.used_bytes` and `memory.used_percent` count
 the ZFS ARC above its floor as available on a host that has one; the kernel's
@@ -435,8 +436,9 @@ here; `404` is a name not in the fleet, `409` a name in conflict.
 ## GET /
 
 Serves the dashboard when frontend assets are embedded. Without them you get
-`200 OK` and the plain text `go-sysmon is running`. It says nothing about the
-collector; probe `/readyz` instead.
+`200 OK` and the plain text `go-sysmon is running`, and so does a `GET` of any
+path no other route matches. It says nothing about the collector; probe
+`/readyz` instead.
 
 ## GET /healthz
 
@@ -547,10 +549,10 @@ The monitor's current polling interval.
 { "interval_ms": 1000, "fleet_interval_ms": 1000 }
 ```
 
-`fleet_interval_ms` is the cadence peers are refreshed at, after the floor and
-the configuration are resolved. It is omitted when the server has no fleet
-poller, which is only the case for an application embedding `pkg/server`
-without one: `sysmon serve` always runs one, peers or not.
+`fleet_interval_ms` is the cadence peers are refreshed at: the interval in force,
+after the one-second floor, plus the time the last refresh took. It is omitted
+when the server has no fleet poller, which is only the case for an application
+embedding `pkg/server` without one: `sysmon serve` always runs one, peers or not.
 
 ## POST /api/interval
 
@@ -568,9 +570,9 @@ is not JSON or is over 1 KiB. The response echoes the intervals now in force.
 
 `scope` says which poller the value is for. Empty or `"local"` is this node's
 own monitor. `"fleet"` is the peer refresh cadence, which is floored at one
-second: a request for 500ms is answered `"fleet_interval_ms": 1000`, the
-cadence actually in force. `"fleet"` on a server with no fleet poller, and any
-other scope, is `400`.
+second: a request for 500ms is answered with a `fleet_interval_ms` of 1000 plus
+the time the last refresh took, the cadence actually in force. `"fleet"` on a
+server with no fleet poller, and any other scope, is `400`.
 
 ```bash
 curl -X POST http://localhost:8080/api/interval \
@@ -738,7 +740,7 @@ Answers one metric over one date range, for one node.
 | `node`    | The node to read, matching its fleet name. Defaults to this node. Must be this node, one of its configured peers, or a node of a child aggregator's subtree. |
 | `start`   | Unix milliseconds. Defaults to an hour before `end`. |
 | `end`     | Unix milliseconds. Defaults to now. |
-| `step`    | Milliseconds. Defaults to a resolution chosen for the window. |
+| `step`    | Milliseconds. Defaults to a resolution chosen for the window, as does 0 or a negative value. |
 
 A millisecond value is refused, not converted, when its nanoseconds do not fit a
 64-bit integer: `start`, `end` and `step` may each be at most 9223372036854
@@ -838,7 +840,8 @@ The build this node runs.
 ```
 
 A value the build does not state is `dev` for `version` and `unknown` for
-`git_commit` and `build_date`. A snapshot omits those fields instead.
+`git_commit` and `build_date`. A snapshot from a server embedded without build
+fields has an empty `version` and omits the other two instead.
 
 ## GET /metrics
 

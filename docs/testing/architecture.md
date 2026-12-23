@@ -161,6 +161,10 @@ Two workflows have a `schedule:` trigger: `check-latest.yml` runs daily at
 05:17 UTC, and `codeql.yml` runs every Monday at 05:41 UTC. `ci.yml` has none:
 start a full-tier run with `workflow_dispatch`.
 
+`codeql.yml` also runs on a push to `main`, on `merge_group` and on
+`workflow_dispatch`. Its job is skipped unless the repository variable
+`CODEQL_ADVANCED` is `true`.
+
 `desktop.yml`, the [real Cinnamon session](engineering.md#desktop-tests), runs
 on `workflow_dispatch` and on a pull request that changes `extensions/`,
 `test/desktop/` or `pkg/server/`.

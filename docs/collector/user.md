@@ -107,7 +107,8 @@ commands use the IPMI device.
 1. Create a read-only account on the BMC.
 2. Put its password in a file that other users cannot read. Make it `0600`,
    owned by the service's user, or `0640 root:<service group>`. A file that other
-   users can access is refused, and so is an empty one.
+   users can access is refused, and so is an empty one. A trailing newline is
+   ignored.
 3. Add the BMC to the configuration file:
 
    ```yaml
@@ -159,8 +160,8 @@ sysmon vms --index 0
 Add `--refresh 1` to either one to read again every second.
 
 Below the table, `sysmon containers` prints an **Attention** block. It lists any
-container that is throttled, OOM-killed, at its memory peak, under stall pressure
-or swapping.
+container that is throttled, had a process OOM-killed, has peaked at its memory
+limit, is under stall pressure of 5% or more, or is swapping.
 
 A container is listed under its main process name, not the name you gave to
 `docker run`. For what cannot be seen from the host, see

@@ -41,9 +41,10 @@ alerts:
       disk_full_pct: 96
 ```
 
-Only the keys present are overridden. Thresholds are evaluated on each node
-against **its own** configuration, so an exception belongs on the node that owns
-the resource, not on the aggregator.
+Only the keys present are overridden, and only by a value above 0: a 0 here is
+ignored, so an override cannot turn a rule off for one resource. Thresholds are
+evaluated on each node against **its own** configuration, so an exception
+belongs on the node that owns the resource, not on the aggregator.
 
 An override accepts `disk_full_pct`, `disk_full_crit_pct`, `disk_util_pct`,
 `disk_queue_len`, `temp_warn_c` and `temp_crit_c`.
@@ -156,11 +157,14 @@ people to ignore it:
 - **`cpu_throttle`** fires on the throttle counter *rising*, not on a machine
   that throttled at some point in its past.
 - **`psi_full`** uses *full* pressure (everything stalled), not *some*.
+- **`iface_errors`** counts errors and drops together, in both directions.
 - **`iface_util`** is skipped where the link speed is unknown (virtual and
   bridged interfaces report 0); a percentage of an unknown capacity is noise.
 - **`container_memory_high`** needs the container to have a memory limit.
   Without one the percentage is a share of the whole host and says nothing
   about the container approaching a wall.
+- **`container_cpu_high`** compares the container's share of the whole host's
+  CPU threads, not of one core.
 - **`memory_high`** reads `memory.used_percent`, which on a ZFS host counts
   the ARC above its floor (`c_min`) as available: ZFS gives that back under
   pressure, so a host whose only "used" memory is reclaimable ARC is not short

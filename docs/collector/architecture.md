@@ -271,10 +271,11 @@ drive is a contradiction that would otherwise pass in silence — and even when
 the array does report degraded, that alert cannot say *which* drive, which is
 the actionable half.
 
-A member with no reading raises nothing. `SMARTEnabled` gates the check exactly
-as it does for a block device: a drive that told us nothing is not a drive
-reporting failure, and a critical alert on it would present an absence as an
-answer.
+A member that has never answered raises no SMART alert. `SMARTEnabled` gates the
+check exactly as it does for a block device: a drive that told us nothing is not
+a drive reporting failure, and a critical alert on it would present an absence
+as an answer. A member that answered earlier in the run and has stopped raises
+`smart_unreadable`, a warning, until it answers again.
 
 ### Sync state is not reported, and says so
 
@@ -432,8 +433,13 @@ of a file descriptor. Dividing a lifetime total by one interval does not merely
 overstate the first window — it pins any client that has ever done real work at
 100% on every sample afterwards, idle or not. `busy_ns` beside it is the raw
 cumulative counter, shown as a counter. A client seen for the first time reports
-0%, since its rate over a window this process did not observe is not knowable. This is standardised across drivers, so it needs no vendor code
-either, but it has two honest zeroes: a driver that does not implement
+0%, since its rate over a window this process did not observe is not knowable.
+The engine figures do not make that exception: a new client's accumulated time
+enters its engine's total, so `util_percent` and `engines[].busy_percent` can
+read high for the one sample in which a client that has already done work
+appears.
+
+This is standardised across drivers, so it needs no vendor code either, but it has two honest zeroes: a driver that does not implement
 usage-stats publishes nothing, and an unprivileged monitor cannot `readlink`
 another user's file descriptors, so clients belonging to other users are
 invisible rather than wrong. A 0 here on a busy device means "not measurable

@@ -1,15 +1,16 @@
 # Testing engineering
 
-> **Status: NORMATIVE** · Scope: writing tests, coverage, and the integration and desktop suites · Last verified: 2026-12-23
+> **Status: NORMATIVE** · Scope: writing tests, coverage, and the integration, browser and desktop suites · Last verified: 2026-12-23
 > Conflicts with this document are defects. Fix them here first.
 
 How to write a test here, the coverage every package is held to, and how the
-integration and desktop suites run. Which builds the gates cover and when CI
+integration, browser and desktop suites run. Which builds the gates cover and when CI
 runs them is in [architecture](architecture.md).
 
 - [Writing tests](#writing-tests)
 - [Coverage](#coverage)
 - [Integration tests](#integration-tests)
+- [Browser tests](#browser-tests)
 - [Desktop tests](#desktop-tests)
 
 ## Writing tests
@@ -381,6 +382,19 @@ make integration-test DOCKER_IMAGE=go-sysmon-test-mybranch
 CI's Integration Tests job runs `make integration-test`, so a local run and
 the CI run use the same image. The suite's output is kept in
 `test-logs/integration.log` ([CI artifacts](architecture.md#ci-artifacts)).
+
+## Browser tests
+
+```bash
+make test-e2e
+```
+
+Builds the server and the frontend, installs Playwright's Chromium, and runs the
+specs in `cmd/sysmon/frontend/tests` against a real `sysmon-server` in a headless
+browser. It does not install system packages: if the browser fails to launch,
+install the libraries it needs by hand. CI runs it as the Browser Tests job
+([CI tiers](architecture.md#ci-tiers)). How the specs are served is under
+[Named traps](#named-traps).
 
 ## Desktop tests
 

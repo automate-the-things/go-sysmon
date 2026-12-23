@@ -103,7 +103,7 @@ Preflight failures happen before anything is written to the target:
 
 | Check | Failure mode caught |
 |---|---|
-| `ssh <target> true` | Key auth broken (BatchMode is on, so this is never a password prompt) |
+| `ssh <target> true` | Host unreachable, or key auth broken (BatchMode is on, so this is never a password prompt) |
 | `uname -m` is `x86_64` | Architecture mismatch |
 | `systemctl` present | Not a systemd host |
 | `install` present | No coreutils `install(1)` |

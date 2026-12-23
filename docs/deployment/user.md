@@ -222,9 +222,9 @@ account, one binary, one config directory and one unit, and touches nothing else
 
 ## Troubleshooting
 
-**`cannot ssh to <host>`** — the deploy uses `BatchMode=yes`, so this is always a
-key-authentication failure and never a missed password prompt. Check with
-`ssh -v <host> true`. A server offering only keyboard-interactive has public-key
+**`cannot ssh to <host>`** — the host did not resolve or answer, or it refused your
+key. The deploy uses `BatchMode=yes`, so it is never a missed password prompt.
+Check with `ssh -v <user>@<host> true`. A server offering only keyboard-interactive has public-key
 auth turned off.
 
 **`<host> has glibc X but the binary needs Y`** — your build host is newer than

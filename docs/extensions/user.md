@@ -65,9 +65,12 @@ Click the applet to open one collapsible section per subsystem:
 | Virtualisation  | Runtime details, containers, virtual machines, capability notes       |
 
 A missing text field, temperature or duration shows `-`. A missing size, rate,
-percentage or frequency shows zero, the same as a measured zero. The last item,
-**Open full dashboard**, starts the `sysmon` desktop app, which must be on your
-`PATH`.
+percentage or frequency shows zero, the same as a measured zero. The CPU average
+counts a core with no usage reading as 0%, so it can read lower than the
+dashboard's.
+
+The last item, **Open full dashboard**, starts the `sysmon` desktop app, which
+must be on your `PATH`.
 
 ### Settings
 

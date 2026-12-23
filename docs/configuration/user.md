@@ -62,7 +62,7 @@ A key's environment variable is `SYSMON_` plus the key in capitals with `.` as
 | `alerts.overrides` | — | yes | [Per-resource thresholds](../alerts/user.md#per-resource-overrides). File only. |
 | `fleet.local_name` | the hostname | yes | This node's name in the fleet and in its history. |
 | `fleet.peers` | — | yes | The [peers](../fleet/architecture.md) to poll, each with `name` and `url`. File only. |
-| `fleet.poll_interval_ms` | `10000` | yes | Wait between peer refreshes. |
+| `fleet.poll_interval_ms` | `10000` | yes | Wait between peer refreshes. 1 to 999 runs as 1000. |
 | `fleet.timeout_ms` | `3000` | yes | Timeout for one peer request. |
 | `fleet.headroom_target` | `0.8` | yes | [Headroom](../fleet/architecture.md#capacity-and-headroom) target, in (0, 1]. |
 | `fleet.tls.ca_file` | — | no | PEM bundle that verifies `https` peers. |

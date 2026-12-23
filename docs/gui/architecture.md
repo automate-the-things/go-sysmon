@@ -150,9 +150,10 @@ Content-Security-Policy and a series name in it is parsed as markup. The element
 sets its swatch colour through `element.style` and every name as text.
 `tests/csp.spec.ts` guards this.
 
-Charts list their lines' names in a visually hidden "Chart lines" list, which a
-screen reader reads and the specs assert against: the canvas has no text of its
-own.
+A chart with more than one series lists their names in a visually hidden list,
+which a screen reader reads and the specs assert against: the canvas has no text
+of its own. The list is labelled "Chart lines", or "Chart areas, stacked" on a
+stacked history chart.
 
 ### Naming CPU cores
 
