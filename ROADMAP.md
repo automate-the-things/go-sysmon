@@ -61,6 +61,7 @@ Nothing queued. New work arrives as issues.
 ## Later
 
 - **release-signing** — release artifacts are signed; deferred, off the RC milestone — Gitea #244 — open
+- **docs-match-main** — the SPEC, feature folders, README, API and SDK reference and operator guides describe what main does today — [#154](../../issues/154) — open
 
 ## Future
 
