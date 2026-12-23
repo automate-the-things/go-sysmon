@@ -105,10 +105,12 @@ result.
 
 The unit suite runs once, under `-race` (`make test`), in the PR tier.
 
-Two suites run by hand on the host, not in `ci.yml`:
-`make integration-test-ci-pipeline` ([below](#what-holds-the-tiers-in-place))
-and `make integration-test-project-docs`
-([integration tests](engineering.md#integration-tests)).
+Three suites run by hand on the host, not in `ci.yml`:
+`make integration-test-ci-pipeline` ([below](#what-holds-the-tiers-in-place)),
+`make integration-test-project-docs`
+([integration tests](engineering.md#integration-tests)) and
+`make integration-test-lockfile-registry`, which proves on fixtures that
+`make check-lockfile-registry` rejects a package from another registry.
 
 The latest-version check is its own workflow, `check-latest.yml`, run daily on
 a schedule, with `workflow_dispatch`, and on a PR that changes the check
