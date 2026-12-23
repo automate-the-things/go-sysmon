@@ -40,7 +40,7 @@ It has no in-house module dependencies. Deployment into go-trusted-platform is p
 | configuration | shipped | Read settings from a file, the environment and flags. Reload the file without a restart, and name the settings that need one. Show each effective value and its source on `GET /api/config`, with paths and addresses withheld. | docs/server/ |
 | alerts | shipped | Evaluate threshold and state rules from the configuration. Show what fired in the dashboard and on `/metrics`. | docs/server/ |
 | fleet | shipped | Poll peer summaries and roll the fleet up, composing aggregators into a tree. Poll peers over TLS or mutual TLS. Report each node's headroom against a configurable utilisation target. Page the fleet view server-side and never publish peer addresses on unauthenticated endpoints. | docs/server/ |
-| prometheus-metrics | shipped | Export the readings and alert evaluation on `/metrics`, counters as counters, with NVMe write and read volume. Push samples by remote write and chart history back from Prometheus when configured. Both need the `prometheus` build tag, which the server binary has and the container image does not. | docs/server/ |
+| prometheus-metrics | shipped | Export the readings and alert evaluation on `/metrics`, counters as counters, with NVMe write and read volume. Push samples by remote write and chart history back from Prometheus when configured. Both need the `prometheus` build tag, which the server binary has and the container image does not. A configured label may not reuse a label name the exporter itself writes (#153). | docs/server/ |
 | cli | shipped | Show the host, CPU, memory, storage, network, accelerators, containers, VMs and images from the terminal, one-shot or refreshing, as text or JSON. Run the server, the doctor check, the healthcheck and the desktop app. Set the log file, level and format by flag. | docs/cli/ |
 | gui | shipped | Show the same host pages in the Wails desktop app and the browser dashboard, with charts, tables and tabs. Show the fleet view, the history range and the settings in the browser dashboard. | docs/gui/ |
 | desktop-extensions | shipped | Show live readings in a Cinnamon panel applet and in the system tray. | docs/extensions/ |
@@ -54,6 +54,7 @@ It has no in-house module dependencies. Deployment into go-trusted-platform is p
 | sbom | planned | Publish a signed CycloneDX JSON SBOM with every release, for each binary and the container image. Check dependency licences on every pull request against an allowlist. Tracked in #149. | none |
 | service-checks | planned | Scope and requirements are recorded in the issue. Tracked in #135. | none |
 | project-docs | shipped | Carry this SPEC.md, an agreeing ROADMAP.md and a feature folder per feature. Tracked in #109. | docs/README.md |
+| docs-match-main | planned | The SPEC statuses, every docs/<feature>/ folder, the README, the API and SDK reference and the operator guides describe what main does today (#154) | none |
 
 ## Interfaces
 
