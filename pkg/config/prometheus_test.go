@@ -3,6 +3,9 @@ package config_test
 import (
 	"errors"
 	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -258,13 +261,9 @@ func TestPrometheus_ReloadRejectsABadURL(t *testing.T) {
 
 // TestPrometheus_ExternalLabelsAreValidated.
 //
-// A label that collides with one go-sysmon sets itself puts the same name on a
-// series twice. Prometheus rejects such a series and rejects the whole write
-// request with it, so one entry here would silently stop the node's entire
-// history -- and only for the metrics that happen to carry that label, which is
-// the hardest version of the bug to find. Rejecting at load is the difference
-// between a service that will not start and one that starts and records
-// nothing.
+// A label that collides with one go-sysmon sets itself would be ignored on the
+// series that already carry it and kept on the others, with nothing saying so.
+// Rejecting it at load tells the operator to choose another name.
 func TestPrometheus_ExternalLabelsAreValidated(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -275,6 +274,8 @@ func TestPrometheus_ExternalLabelsAreValidated(t *testing.T) {
 		{"collides with a disk label", "device"},
 		{"collides with an interface label", "interface"},
 		{"collides with a PSI label", "resource"},
+		{"collides with a drive's identity label", "serial"},
+		{"collides with a member drive's volume label", "volume"},
 		{"reserved prefix", "__replica"},
 		{"not a label name", "site-name"},
 		{"starts with a digit", "9site"},
@@ -306,6 +307,37 @@ func TestPrometheus_ExternalLabelsAreValidated(t *testing.T) {
 	}
 	if cfg.Prometheus.ExternalLabels["site"] != "rack_3" {
 		t.Errorf("ExternalLabels = %v", cfg.Prometheus.ExternalLabels)
+	}
+}
+
+// TestPrometheus_DocumentedReservedLabelsMatch holds the two places an operator
+// reads the reserved names, the example configuration and the Prometheus page,
+// to the list the loader enforces.
+func TestPrometheus_DocumentedReservedLabelsMatch(t *testing.T) {
+	word := regexp.MustCompile(`[a-z_]+`)
+	for _, tt := range []struct {
+		path string
+		list *regexp.Regexp // captures the names
+	}{
+		{filepath.Join("deploy", "sysmon.yaml.example"),
+			regexp.MustCompile(`A name go-sysmon already uses \(([^)]*)\)`)},
+		{filepath.Join("docs", "prometheus-metrics", "user.md"),
+			regexp.MustCompile(`A name go-sysmon reserves \(([^)]*)\)`)},
+	} {
+		body, err := os.ReadFile(filepath.Join("..", "..", tt.path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		m := tt.list.FindSubmatch(body)
+		if m == nil {
+			t.Errorf("%s: the list of reserved label names was not found", tt.path)
+			continue
+		}
+		got := word.FindAllString(string(m[1]), -1)
+		slices.Sort(got)
+		if want := config.ReservedLabelNames(); !slices.Equal(got, want) {
+			t.Errorf("%s lists %v, want %v", tt.path, got, want)
+		}
 	}
 }
 

@@ -232,9 +232,9 @@ entry naming it on an aggregator must be renamed with it (see
 [peer names](../fleet/architecture.md#peer-names)). `external_labels`
 adds what only a deployment knows. A name go-sysmon reserves (`instance`, `job`,
 `array`, `category`, `core`, `device`, `gpu`, `interface`, `level`, `npu`,
-`package`, `resource`, `rule`, `severity`, `slot`, `source`) is **rejected at
-load**: Prometheus refuses a whole write request that holds a series carrying a
-label twice.
+`package`, `resource`, `rule`, `serial`, `severity`, `slot`, `source`, `volume`)
+is **rejected at load**: your value would be ignored on the series that already
+carry the label, and kept on the others.
 
 ### Changing the target
 
