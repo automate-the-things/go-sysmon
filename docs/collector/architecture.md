@@ -1,12 +1,15 @@
 # Collector architecture
 
-> **Status: REFERENCE** · Last verified: 2026-10-09
-> As-built description of the collector package.
+> **Status: NORMATIVE** · Scope: `pkg/collector` · Last verified: 2026-12-23
+> Conflicts with this document are defects. Fix them here first.
 
 `pkg/collector` reads system metrics from the kernel — procfs, sysfs, hwmon and
-a couple of ioctls — and assembles them into one `types.Snapshot`. There is no
-agent and no daemon. Every number in the UI came out of a file the kernel
-exposes, or an ioctl issued against a block device.
+a few ioctls — and assembles them into one `types.Snapshot`. There is no agent
+and no helper daemon. Three sources are not the kernel: the NVIDIA driver
+library, the container runtime's socket and the server's management controller.
+
+To set up access to a source, see the [user guide](user.md). For the exported
+surface, errors and tests, see [engineering](engineering.md).
 
 ## Data flow
 
@@ -46,7 +49,9 @@ type Collector interface {
 | `LoadCollector`    | gopsutil        | 1, 5 and 15-minute load averages                  |
 | `SensorCollector`  | sysfs, hwmon    | Core temperatures, voltages, fans, RAPL, PSI, zones |
 | `VirtCollector`    | cgroups, procfs | Containers and virtual machines                   |
-| `RuntimeCollector` | Docker API      | Image inventory (opt-in; see [virtualization](virtualization.md)) |
+| `RuntimeCollector` | Docker API      | Image inventory, when the runtime's socket can be opened (see [Virtualization](#virtualization)) |
+| `RuntimeDiskCollector` | statfs      | Free space on the runtime's data root (see [below](#free-space-on-the-data-root)) |
+| `DriveSlotCollector` | Redfish, IPMI | Drive bays, as the management controller sees them (see [Drive slots](#drive-slots)) |
 
 ## Available memory on a ZFS host
 
@@ -124,7 +129,7 @@ the kernel publishes a size.
 
 SMART is then classified rather than merely attempted, because "no reading"
 covers four unrelated situations (see
-[`smart_status`](../types/reference.md#diskinfo)):
+[`smart_status`](../types/engineering.md#diskinfo)):
 
 - **No medium to ask.** Only a device with hardware under it has a `device` link
   in sysfs, which makes this structural rather than a list of name prefixes.
@@ -132,13 +137,14 @@ covers four unrelated situations (see
   dropping it would take the root filesystem's usage with it.
 - **Refused.** Reported first, not because it is the most specific answer but
   because it is a fault in how the service was deployed and it is fixable. The
-  two shapes of refusal have different remedies and are reported separately:
+  three shapes of refusal have different remedies and are reported separately:
   the device node could not be **opened** (file permissions — group
-  membership), or the node opened and the kernel rejected the **passthrough**
-  (a capability check — `CAP_SYS_RAWIO`, which no group membership satisfies).
-  Conflating them produces advice that cannot work when the node opens and the
-  ioctl is refused. The probe below is skipped once we know
-  we were refused, since it would be refused identically.
+  membership); the node opened and the kernel rejected the **passthrough** (a
+  capability check, which no group membership satisfies); or the node is
+  **absent from a private `/dev`** (the remedy is how the process is run).
+  Which capability a passthrough needs depends on the transport; see
+  [Privileges by transport](#privileges-by-transport). The probe below is
+  skipped after a refusal, since it would be refused identically.
 - **Behind a RAID controller** — meaning *served by one and did not answer
   SMART directly*, which is what the evidence supports. The SCSI host driver is
   knowable from `/sys/class/scsi_host/<host>/proc_name`; whether **this** device
@@ -159,13 +165,30 @@ covers four unrelated situations (see
   still named in the reason, because on a volume no capability will produce a
   reading and the operator should know that before granting one.
 - **The device says it has none.** Asked with ATA IDENTIFY DEVICE over SG_IO,
-  never over `HDIO_DRIVE_CMD`: that path segfaults the service on at least one
-  deployed host (#20), and this probe runs only after a read has already failed,
-  where a crash would be the worst possible way to report bad news. A response
-  whose command-set words are marked invalid yields an error, not a `false` —
-  "the drive did not say" must not become "the drive said no".
+  never over `HDIO_DRIVE_CMD`. A response whose command-set words are marked
+  invalid yields an error, not a `false` — "the drive did not say" must not
+  become "the drive said no".
+
 All of the classification reads world-readable sysfs, which matters most in
 exactly the case where the reason is that the service is unprivileged.
+
+### Privileges by transport
+
+A SMART read needs two things: to open the device node, and to have the kernel
+accept the command. Each transport asks for something different.
+
+| Drive | Node | To open it | To send the command |
+|---|---|---|---|
+| SATA or ATA, directly attached | `/dev/sdX`, read-only | read permission, usually the `disk` group | `CAP_SYS_RAWIO` |
+| NVMe | the controller node `/dev/nvmeN`, read-only | root, or `CAP_DAC_OVERRIDE` | `CAP_SYS_ADMIN` |
+| Member of a MegaRAID volume | `/dev/megaraid_sas_ioctl_node`, read-write | root, or `CAP_DAC_OVERRIDE` | `CAP_SYS_ADMIN` |
+
+The shipped unit, `deploy/go-sysmon.service`, grants `CAP_SYS_ADMIN` and
+`CAP_DAC_OVERRIDE` and omits `CAP_SYS_RAWIO`. It therefore reads NVMe drives and
+RAID members, and reports a directly attached SATA drive as refused.
+
+A directly attached ATA drive is asked with `HDIO_DRIVE_CMD` first, then with
+SG_IO ATA PASS-THROUGH(16).
 
 ## Drives behind a hardware RAID controller
 
@@ -203,7 +226,7 @@ fails in a way that reads as "this hardware cannot report".
 |---|---|
 | `DiskInfo.Members` | one entry per drive: serial, model, vendor, enclosure and slot, temperature, whether the **controller** considers it in service, and its own SMART status |
 | `DiskInfo.RAID` | the volume as an array — level, state, degraded, and the member counts — in the same shape an md array uses, so `pkg/alert`, `pkg/metrics` and the fleet roll-up need no second notion of what a RAID array is. **Sync state is left empty: see below** |
-| `DiskInfo.SMARTStatus` | stays `behind_controller`: the volume genuinely has no SMART of its own. The reason now names how many members were read |
+| `DiskInfo.SMARTStatus` | stays `behind_controller`: the volume genuinely has no SMART of its own. The reason names how many members were read |
 | `sysmon_disk_member_*` | **labelled by serial**, not by device ID or slot — see below |
 | the fleet roll-up | members count toward `smart_capable` and `smart_unhealthy` |
 | `pkg/alert` | a failing member raises **`smart_unhealthy`**, the same rule a failing block device raises, and a hot one raises `disk_temp` on the same thresholds |
@@ -221,8 +244,7 @@ health is wired into the same alert path as block-device SMART.
 
 **They raise the same rule names deliberately.** A separate `smart_member_*`
 rule would mean anyone who has already configured notification on
-`smart_unhealthy` hears nothing when a drive in a PERC fails — which is the
-silence being fixed, arriving by another route. What differs is the message,
+`smart_unhealthy` hears nothing when a drive in a PERC fails. What differs is the message,
 which names the **bay and the serial**, because there is no device path to
 print and the operator needs to know which drive to pull.
 
@@ -249,11 +271,11 @@ drive is a contradiction that would otherwise pass in silence — and even when
 the array does report degraded, that alert cannot say *which* drive, which is
 the actionable half.
 
-A member with no reading raises nothing. `SMARTEnabled` gates the check exactly
-as it does for a block device: a drive that told us nothing is not a drive
-reporting failure, and alerting critical on it would be the same substitution of
-an absence for an answer this whole change exists to remove, pointing the other
-way.
+A member that has never answered raises no SMART alert. `SMARTEnabled` gates the
+check exactly as it does for a block device: a drive that told us nothing is not
+a drive reporting failure, and a critical alert on it would present an absence
+as an answer. A member that answered earlier in the run and has stopped raises
+`smart_unreadable`, a warning, until it answers again.
 
 ### Sync state is not reported, and says so
 
@@ -266,20 +288,19 @@ thing is how two flags drift apart, so there is one.
 `FailedDevices` in particular is **not** derived from the controller's per-drive
 states, though "total minus online" is easy to write. It would be wrong: a drive
 rebuilding is not a failed drive, a hot spare is not a member, and the MFI state
-constants beyond `ONLINE` have never been observed on the hardware here. A count
+constants beyond `ONLINE` are not verified against hardware. A count
 assembled from unverified constants is a confident number, and a confident zero
 on a redundant array is the reassuring half of a claim nobody made.
 
 Nothing here asks the controller about rebuild, consistency-check or
 background-init progress, so `SyncAction` is empty and `SyncProgressPercent` is
 zero — **not `"idle"` and `100`**, which is what a healthy md array reports and
-therefore what "nothing wrong" looks like in this struct. A volume in the middle
-of a rebuild would have been published, drawn and exported as a *completed* one.
+therefore what "nothing wrong" looks like in this struct. Those values would
+publish, draw and export a volume in the middle of a rebuild as a *completed*
+one.
 
-A rebuilding array is one drive from data loss. It is the moment this product
-exists for, and claiming it finished is the worst available answer — worse than
-saying nothing about a healthy host, which is the defect this same struct was
-fixed for elsewhere.
+A rebuilding array may be one drive from data loss, so claiming that the rebuild
+has finished is the worst available answer.
 
 The consumers handle the absence rather than papering over it: `pkg/alert`
 raises `raid_resync` only for a non-empty, non-idle action, so **the rule is
@@ -303,8 +324,8 @@ and the panel's "Mismatch" cell are gated on the same signal.
 That signal — an empty `SyncAction` — is documented on `RAIDInfo` itself rather
 than left as a convention between three call sites.
 
-Decoding real progress needs more DCMDs and a controller in that state to verify
-against; it is follow-up work, not something to approximate.
+Decoding real progress needs more controller commands (DCMDs) and a controller
+in that state to verify against. It is not approximated.
 
 ### Online is not the same question as healthy
 
@@ -313,8 +334,7 @@ part of its array — and it is what `RAIDInfo.ActiveDevices` counts. It is
 deliberately **not** "the drive answered a health command", which is wrong in
 both directions: a drive the controller has failed can go on answering SMART
 perfectly, and a working drive can refuse a command it does not implement. Using
-readability would have reported a degraded array as whole and a whole one as
-degraded.
+readability would report a degraded array as whole and a whole one as degraded.
 
 Only `MR_PD_STATE_ONLINE` (0x18) counts as in service, because that is the only
 physical-drive state verified on hardware with optimal arrays. An unrecognised state is reported as *not* in service,
@@ -344,37 +364,12 @@ second label so a query can group an array's members without a join. A drive
 that will not give a serial is not exported at all, because two unlabelled
 drives would collide into one series.
 
-### Building for a target the passthrough does not support
-
-The implementation is the 64-bit Linux ABI, so it is built only for
-`linux && (amd64 || arm64)` and `megaraid_unsupported.go` stands in elsewhere.
-
-**That stub is compiled with `go build -tags nomegaraid ./...`, and the tag
-exists for exactly that reason.** `pkg/collector` cannot currently be built for
-a 32-bit target at all — `gpu.go` imports NVML, which does not compile there
-(#8) — so the tag is the only way to compile the unsupported path. Checking
-which files a target *selects* is not the same as compiling them.
-
-Anything shared between the two paths therefore belongs in an untagged file.
-`megaraid_config.go` holds the pure decoders, the error types they raise, and
-the mapping onto `RAIDInfo` for that reason.
-
-### What has no automated coverage
-
-The ioctl path cannot run in CI: it needs the hardware. What **is** covered by
-tests is everything either side of it — the packet layout against the offsets a
-C compiler produced from the driver's structures, the controller configuration
-decoder against **a real 1120-byte controller reply**, the SCSI log page and
-INQUIRY decoders, and the mapping onto `RAIDInfo`. The ioctl itself is verified
-only by running the built binary on a host with the controller, as the
-service's own user; a green test suite does not exercise that path.
-
 ## NVIDIA GPUs and the `nvml` build tag
 
 NVML has no pure-Go implementation — go-nvml's generated bindings are cgo — so
-importing it unconditionally made `CGO_ENABLED=0 go build` fail for **every**
-consumer of `pkg/collector`, whether or not it wanted GPU metrics. That is what
-blocked embedding this collector in a static, cross-compiled or FIPS binary (#8).
+an unconditional import would make `CGO_ENABLED=0 go build` fail for **every**
+consumer of `pkg/collector`, whether or not it wants GPU metrics. That would
+rule out a static, cross-compiled or FIPS binary.
 
 So the NVML path sits behind the `nvml` build tag:
 
@@ -401,8 +396,8 @@ import in a `_test.go` file would otherwise slip through.
 `NPUCollector` reports the compute accelerators the kernel exposes in its accel
 class, `/sys/class/accel/accelN`. Every in-tree NPU driver registers there —
 `intel_vpu`, `amdxdna`, `qaic`, `habanalabs`, `rocket` — so enumeration,
-identity, power state, thermals, clocks and per-client usage all work on
-hardware this build has never run on. There is no per-vendor discovery code and
+identity, power state, thermals, clocks and per-client usage need no code for a
+particular device. There is no per-vendor discovery code and
 no vendor library.
 
 Model names come from the hwdata PCI identifier database
@@ -413,11 +408,9 @@ absent — a recognisable device rather than a blank row.
 
 The one thing a driver cannot be relied on for is the handful of attributes it
 invents for itself, and those live behind `npuDriverReaders`, a map keyed on the
-bound driver name. It currently has one entry, `intel_vpu`, because that is the
-only NPU there is hardware here to test against. An accelerator missing from it
+bound driver name. It has one entry, `intel_vpu`. An accelerator missing from it
 is not a failure: everything above still comes from interfaces every accel
-driver shares, and the device gains its extra attributes when someone with that
-hardware adds a row.
+driver shares. Only the driver's own extra attributes are absent.
 
 ### Three numbers that look like utilisation, and only one is
 
@@ -440,8 +433,13 @@ of a file descriptor. Dividing a lifetime total by one interval does not merely
 overstate the first window — it pins any client that has ever done real work at
 100% on every sample afterwards, idle or not. `busy_ns` beside it is the raw
 cumulative counter, shown as a counter. A client seen for the first time reports
-0%, since its rate over a window this process did not observe is not knowable. This is standardised across drivers, so it needs no vendor code
-either, but it has two honest zeroes: a driver that does not implement
+0%, since its rate over a window this process did not observe is not knowable.
+The engine figures do not make that exception: a new client's accumulated time
+enters its engine's total, so `util_percent` and `engines[].busy_percent` can
+read high for the one sample in which a client that has already done work
+appears.
+
+This is standardised across drivers, so it needs no vendor code either, but it has two honest zeroes: a driver that does not implement
 usage-stats publishes nothing, and an unprivileged monitor cannot `readlink`
 another user's file descriptors, so clients belonging to other users are
 invisible rather than wrong. A 0 here on a busy device means "not measurable
@@ -529,15 +527,18 @@ them:
 
 | Tier   | Runs            | Collectors                          |
 |--------|-----------------|-------------------------------------|
-| Fast   | Every tick      | Host, CPU, memory, network, load    |
-| Medium | Every 5th tick  | GPU, process, sensors, virt         |
+| Fast   | Every tick      | Host, CPU, memory, network, load, virtualization detection, drive slots |
+| Medium | Every 5th tick  | GPU, process, sensors, virt, free space on the runtime's data root |
 | Slow   | Every 30th tick | Disk (the SMART ioctls), runtime, NPU |
+
+The drive-slot collector is called every tick but polls at most once a minute,
+in the background. The first snapshot runs every collector.
 
 A skipped collector still contributes its last cached value, so the snapshot
 shape never changes and a consumer never has to handle a missing field.
 
-One consequence worth knowing: on the slow tier at a 1s interval, a disk needs
-roughly a minute of uptime before two samples exist and rates become real.
+One consequence worth knowing: at a 1 s interval, the second disk sample is
+taken about 30 s after the first, and disk rates are zero until then.
 
 Tiering is on for streaming (GUI and server) and off for one-shot CLI commands,
 where you asked for a reading and should get a fresh one.
@@ -547,7 +548,7 @@ where you asked for a reading and should get a fresh one.
 Tiering means there is no such thing as "the cost of a tick": one tick in five
 costs several times what the other four do. A service can sit well under a CPU
 allowance on average while every expensive tick is a burst the allowance cannot
-absorb (#65): the median 250 ms sample is zero, and a medium tick can use more
+absorb: the median 250 ms sample is zero, and a medium tick can use more
 than one core for seconds, because collectors overlap.
 
 Per-collector figures come from `make bench-collector`, which reads the real
@@ -572,8 +573,10 @@ the service produces. `ProcessCollector` and `VirtCollector` each walk the whole
 process table separately, and identity fields that cannot change for the life of
 a PID are re-read on every walk.
 
-See `pkg/collector/gopsutil.go` for the one setting that halved both of them,
-and why it cannot be covered by a test.
+`pkg/collector/gopsutil.go` makes gopsutil cache the boot time, which both walks
+need for every process. The cost is that a container's or VM's uptime can be off
+by the size of a clock step that lands after the first collection. No test can
+observe the setting; `make bench-collector` is the guard.
 
 ### Host identity is read once, not every tick
 
@@ -599,7 +602,7 @@ gopsutil reads `/etc/lsb-release` when it exists and otherwise **forks
 `/usr/bin/lsb_release`**, a Python script on Debian, which costs tens of
 milliseconds per tick on a host without that file.
 
-`platformInformation` in `host.go` now short-circuits exactly the case where
+`platformInformation` in `host.go` short-circuits exactly the case where
 gopsutil would fork **and** its answer is fully determined by files that can be
 read: no `/etc/lsb-release`, an `lsb_release` binary present, `ID=debian` in
 os-release, and no `raspi-config`. Everything else calls gopsutil unchanged.
@@ -623,14 +626,8 @@ reads it only when the process may read it, and never escalates to get at it:
 no `sudo`, no setuid helper. When it cannot read the table, the module list
 comes from ghw where ghw has the data, and otherwise the modules are
 unknown. `sysmon doctor` reports which of the three holds (readable, absent,
-refused) and, when access is refused, how to grant it:
-
-- run the service as root;
-- give the unit `AmbientCapabilities=CAP_DAC_READ_SEARCH`, knowing that the
-  capability bypasses every file read permission on the host (see
-  [deployment architecture](../deployment/architecture.md), "Privileges"); or
-- make the table readable by the service's group at boot, with a
-  `tmpfiles.d` line: `z /sys/firmware/dmi/tables/DMI 0440 root <group>`.
+refused). The user guide says
+[how to grant access](user.md#show-the-memory-modules).
 
 Temperatures come from hwmon and are read every tick, applied onto a **copy** of
 the inventory. The copy is the correctness of the whole arrangement: writing
@@ -645,7 +642,7 @@ DIMM sensors. That discovery is about a third of the collector and looks like
 the same kind of invariant — a `name` file under sysfs, read to decide what to
 read next. It is not one. Sensors appear *after* startup: an operator can load
 `jc42` or `spd5118`, or instantiate an spd5118 device, at any time. go-sysmon
-itself never does; see sensors.md, "DIMM temperatures". Caching the discovery would
+itself never does; see [DIMM temperatures](#dimm-temperatures). Caching the discovery would
 mean a sensor appearing later is never noticed until a restart — the dashboard
 quietly ceasing to answer a question it promises to answer, and undetectably,
 because nobody notices a sensor that never shows up.
@@ -663,12 +660,812 @@ all sub-collectors run, `mergeSensorIntoCPUs` matches them up and fills in
 
 This is fiddlier than it sounds. `coretemp` numbers its hwmon inputs sparsely —
 `temp1`, `temp2`, `temp6`, `temp10` on a 24-thread part — so scanning
-sequentially and stopping at the first gap finds exactly one core's temperature
-and silently drops the rest. The collector globs the directory instead.
+sequentially and stopping at the first gap would miss most cores. The collector
+globs the directory instead.
+
+## Sensors
+
+`SensorCollector` reads hardware sensors out of sysfs and hwmon, on the medium
+tier.
+
+Sensor data is the least uniform thing this project touches. What a machine
+exposes depends on its chipset, its kernel modules and its firmware, and there
+is no way to know in advance which of these paths will exist. Everything below
+is best-effort: a missing source produces an empty list, not an error.
+
+| Reading | Source | Notes |
+|---|---|---|
+| Core temperatures | `/sys/class/hwmon/*/temp*_input` | From `coretemp` (the "Core N" inputs) and `k10temp` (the "Tccd N" inputs; `Tctl` and `Tdie` are skipped). Carries package, core, current value, and the high and critical thresholds when the driver publishes them |
+| Core voltages | hwmon voltage inputs | Looks for Vcore and VID labels, and merges the first match into the CPU entries |
+| Package power | RAPL zones `intel-rapl:*` named `package-*` | Draw in watts, maximum limit, energy in joules. Watts are 0 on the first reading |
+| Thermal throttling | `/sys/devices/system/cpu/cpu*/thermal_throttle/` | Per core and per package. Counters since boot, not rates |
+| Thermal zones | `/sys/class/thermal/thermal_zone*/` | Name, type, current temperature and policy. Covers what `coretemp` does not, such as the chipset or a laptop's ambient sensor |
+| Fan speeds | hwmon fan inputs | RPM, min and max, and the monitor chip's name. An input that cannot be read is skipped |
+
+### Pressure stall information
+
+From `/proc/pressure/{cpu,memory,io}`. PSI answers a question plain utilisation
+cannot: how much time did tasks spend *waiting* for a resource. A machine at
+60% CPU with high CPU pressure is contended; the same 60% with no pressure is
+comfortable.
+
+Each file gives 10 s, 60 s and 300 s averages for "some" and "full" stalls, plus
+a total stall time in microseconds. The CPU file may have no "full" line. A file
+that is missing or malformed marks that resource as unavailable.
+
+### GPU sensors
+
+GPU thermals and power come from `GPUCollector`, not this one, because they
+arrive through a different interface per vendor:
+
+- NVIDIA through NVML, the vendor C library
+- Intel and AMD through sysfs under `/sys/class/drm/card*/`
+
+NVML reports the two GPU temperatures through different APIs:
+
+- **Die temperature** comes from `GetTemperature(TEMPERATURE_GPU)`, deprecated
+  in NVML 13.0 in favour of `GetTemperatureV`. The versioned call exists only in
+  13.0 and later drivers, and go-nvml resolves symbols at runtime, so the
+  collector tries the versioned one first and falls back to the deprecated one.
+- **Memory temperature** is not a temperature sensor as far as NVML is
+  concerned. `nvmlTemperatureSensors_t` defines only die sensors,
+  `TEMPERATURE_GPU` and `TEMPERATURE_GPU_MAX` (the hottest point on the die);
+  its last member `TEMPERATURE_COUNT` is the enum's bound, and asking for it
+  returns `ERROR_INVALID_ARGUMENT`. The reading comes from the field-value API
+  instead, as `FI_DEV_MEMORY_TEMP`.
+
+`GetFieldValues` reports two independent statuses — one for the batch and one
+per field — and returns success for the batch even when the field in it is
+unsupported. Both are checked, because the field's value union is otherwise
+uninitialised and decodes to a plausible-looking temperature. Most consumer
+cards do not implement the field, so an absent memory temperature is normal.
+
+### DIMM temperatures
+
+Per-module temperatures need the `spd5118` (DDR5) or `jc42` (DDR3/DDR4) driver
+bound to the module's sensor on the SMBus. On most systems it is not bound by
+default.
+
+**go-sysmon only reads the sensors the kernel already exposes.** It never
+loads a kernel module, never writes to an SMBus adapter and never instantiates a
+device. Monitoring must not change the state of the hardware it watches, and
+binding a driver to a bus is the administrator's decision. When no sensor is
+exposed, that is logged once and the field stays empty.
+
+To turn the readings on, see
+[Show DIMM temperatures](user.md#show-dimm-temperatures) in the user guide.
+
+## Disk and network
+
+This section covers the debugging-oriented fields on `DiskInfo` and
+`NetworkInfo`.
+
+### Disk rates
+
+`read_bytes_rate` and `write_bytes_rate` are **bytes per second**, computed
+from the counter delta divided by elapsed wall-clock time. They are not
+per-polling-interval deltas: the interval is user-selectable, and a raw delta
+would silently change meaning with it.
+
+A device seen for the first time reports `0` — there is no previous sample to
+subtract, and reporting its lifetime total as one interval's rate would show a
+phantom spike at startup. Disks are on the slow tier, so at a 1 s interval the
+first real rate appears after about 30 s.
+
+A counter that goes backwards (device re-enumerated) yields `0` rather than an
+enormous bogus rate.
+
+### Queue depth and utilisation
+
+| Field | Meaning |
+|---|---|
+| `queue_length` | Instantaneous in-flight requests, from `/sys/block/<dev>/inflight` (reads + writes) |
+| `avg_queue_length` | Average queue over the sample window, from the `weighted_io` delta. Equivalent to `iostat` **avgqu-sz** |
+| `util_percent` | Share of wall-clock time the device spent servicing I/O, from the `io_time` delta. Equivalent to `iostat` **%util**. Clamped to 100, because a multi-queue device can report more busy time than elapsed time |
+
+A high `avg_queue_length` with a low `util_percent` points at a device
+servicing requests slowly rather than one that is saturated.
+
+### Peaks
+
+Peaks are tracked per device for the lifetime of the process:
+`peak_read_bytes_rate`, `peak_write_bytes_rate`, `peak_queue_length`,
+`peak_util_percent` and `peak_used_percent`.
+
+They exist because a point-in-time sample lands *between* bursts. A disk that
+briefly saturated an hour ago looks idle in the current reading; the peak is
+what tells you it happened.
+
+### Interface kind
+
+`kind` classifies each interface from sysfs, and is more specific than the
+`is_virtual` flag. The first match in this order wins:
+
+| Kind | Detected by |
+|---|---|
+| `loopback` | interface named `lo` |
+| `bridge` | `bridge/` directory |
+| `bond` | `bonding/` directory |
+| `wifi` | `wireless/` directory or `phy80211` |
+| `tun` | `tun_flags` |
+| `veth` | `veth` name prefix |
+| `vlan` | a dot in the name |
+| `ethernet` | has a `device/` directory |
+| `virtual` | none of the above |
+
+### Operational state
+
+`is_up` is the administrative `IFF_UP` flag; `oper_state` is what the link is
+actually doing. A NIC with no cable attached is `is_up: true` with
+`oper_state: "down"`, which the CLI renders as `[UP/down]`. Treating `is_up`
+alone as "working" is a common source of confusion.
+
+### Topology
+
+| Field | Populated when |
+|---|---|
+| `bridge_ports` | the interface is a bridge — lists its member ports |
+| `bond_mode`, `bond_slaves` | the interface is a bond master |
+| `bond_master` | the interface is enslaved to a bridge or bond |
+
+This is what connects a `veth` device to the bridge carrying its traffic, and
+therefore to the container behind it.
+
+### Resolver
+
+`dns_servers` and `dns_search` come from systemd-resolved's per-link state
+(`/run/systemd/resolve/netif/<ifindex>`) when it lists servers. Otherwise the
+system-wide configuration is reported, since that is what the interface's
+traffic resolves through.
+
+`/run/systemd/resolve/resolv.conf` is preferred over `/etc/resolv.conf`,
+because the latter usually points at the `127.0.0.53` stub rather than the real
+upstream servers. A bare `.` search domain in the system-wide file (systemd's
+way of writing the root domain) is filtered out.
+
+### Wireless
+
+For `wifi` interfaces, `wireless` carries link quality, signal level and noise
+in dBm from `/proc/net/wireless`. It is `null` when the interface has no entry,
+which is the case for a radio that is down.
+
+`ssid` and `bssid` name the network the interface is associated with. They
+come from nl80211 over generic netlink, since `/proc/net/wireless` does not
+carry them, and both queries are unprivileged:
+
+- `NL80211_CMD_GET_INTERFACE` gives the SSID.
+- A `NL80211_CMD_GET_SCAN` dump gives the BSSID: it is the entry whose status
+  is associated, or joined for an ad-hoc network.
+
+The client is in `pkg/collector/network_nl80211.go` and uses only
+`golang.org/x/sys/unix`. Both fields are omitted when the interface is not
+associated or nl80211 is unavailable; a failed query is logged at debug level
+and does not affect the other wireless fields. An SSID is arbitrary bytes, so
+one that is not printable UTF-8 is reported as hex (`0x…`), which keeps
+control characters out of the CLI.
+
+The link's radio parameters come from the same client:
+
+- `frequency_mhz` is the `NL80211_BSS_FREQUENCY` of the associated scan entry,
+  and `channel` the 802.11 channel it maps to (2.4, 4.9/5, 6 and 60 GHz bands,
+  as the kernel maps them; 0 outside them).
+- `tx_bitrate_mbps` and `rx_bitrate_mbps` come from a
+  `NL80211_CMD_GET_STATION` query on the BSSID: the station entry for the
+  access point holds the current rates, in units of 100 kbit/s.
+
+`frequency_available` and `bitrate_available` say whether each was learned. A
+failed station query costs only the rates.
+
+### Addressing and routes
+
+`addresses` keeps the CIDR strings; `address_details` gives each as
+`address`, `prefix_length`, `netmask` (dotted, IPv4 only) and `family`.
+
+Routing comes from `/proc/net/route` and `/proc/net/ipv6_route`, read once per
+collection, not from netlink: the proc tables carry the destination, next hop,
+flags, metric and interface of every route, which is all the answer needs.
+Routes that are down (`RTF_UP` clear) or reject routes (`RTF_REJECT`) are
+ignored, and malformed lines are skipped.
+
+| Field | Meaning |
+|---|---|
+| `gateway_ipv4`, `gateway_ipv6` | next hop of the interface's lowest-metric default route, else of its lowest-metric gatewayed route; empty when it has none |
+| `default_route_ipv4`, `default_route_ipv6` | the interface carries the system's lowest-metric default route of that family |
+| `routes_available` | `/proc/net/route` was read; when false the fields above are unknown |
+
+The system default gateway of a family is therefore the gateway of the
+interface whose `default_route_*` flag is set. A default route with no next hop
+(a point-to-point link) sets the flag with an empty gateway, which the CLI
+shows as `on-link`. A missing `/proc/net/ipv6_route` (IPv6 disabled) means no
+IPv6 routes, not unavailable routes.
+
+### Hardware identity
+
+A physical NIC reports which device it is:
+
+| Field | Source |
+|---|---|
+| `bus` | `pci` or `usb` |
+| `vendor_id`, `device_id` | PCI `vendor`/`device`, or USB `idVendor`/`idProduct` |
+| `subsystem_vendor_id`, `subsystem_device_id` | PCI `subsystem_vendor`/`subsystem_device` (the board, not the chip) |
+| `vendor`, `model`, `subsystem_vendor` | names for those identifiers |
+
+Identifiers are lower-case hex without `0x`. The collector follows
+`/sys/class/net/<if>/device` up its ancestry to the first PCI function or USB
+device, so a USB adapter is identified as itself rather than as the host
+controller it is plugged into, and a virtio NIC as its virtio PCI function.
+
+Names come from the hwdata databases, `pci.ids` (`/usr/share/misc`,
+`/usr/share/hwdata`) and `usb.ids` (`/usr/share/hwdata`, `/usr/share/misc`,
+`/var/lib/usbutils`), each parsed once. With no database installed the
+identifiers are still reported; a USB NIC then falls back to its own
+`manufacturer` and `product` strings, and a PCI NIC has no names. A
+malformed or truncated database keeps the entries it could read.
+
+A virtual interface (bridge, bond, veth, tun, dummy, loopback) has no device
+and reports all of these empty, as does a platform NIC on neither bus.
+
+## Virtualization
+
+`VirtCollector` reports the containers and virtual machines running on the host.
+
+Both are observed **from the host side only**, using files the kernel already
+exposes. This collector opens no container runtime socket, contacts no guest
+agent, and needs no elevated privileges. Image inventory is a separate
+collector; see
+[Container images and runtime storage](#container-images-and-runtime-storage).
+
+### Why host-side only
+
+A container's resource usage is accounted for by the kernel in its cgroup, so
+reading `/sys/fs/cgroup` gives exact CPU, memory, PID and I/O figures without
+asking Docker or containerd for them. The container list therefore depends on
+no runtime, and on none of the permissions a runtime socket carries.
+
+The same reasoning applies to VMs: the hypervisor process holds the guest
+configuration on its command line and its resource usage in procfs. Metrics
+from *inside* a guest would require a guest agent, which is a different trust
+boundary and is deliberately out of scope.
+
+### Container discovery
+
+The whole cgroup tree is walked, looking for directories whose name encodes a
+container ID; the walk does not descend into a container's own scope. It is
+not depth-bounded: rootless runtimes nest under `user@UID.service/app.slice`,
+and a desktop's own scopes are already six levels deep, so any bound either
+misses containers or leaves the scan unable to vouch for having seen them all.
+Every mainstream runtime uses this convention:
+
+| cgroup directory name | Runtime |
+|---|---|
+| `docker-<id>.scope` | docker |
+| `libpod-<id>.scope` | podman |
+| `crio-<id>.scope` | crio |
+| `cri-containerd-<id>.scope`, `containerd-<id>` | containerd |
+| `lxc-<id>`, `lxc.payload.<id>` | lxc |
+| `<id>` directly under `docker/` (the cgroupfs driver) | docker |
+
+A name only counts as a container when the remainder is at least 12 hex
+characters, so ordinary units such as `docker.service` are not misread as
+containers.
+
+A container's processes are read from its scope **and every cgroup beneath
+it**: a container running systemd delegates its scope and keeps no process in
+it directly. A scope with no process anywhere in its subtree has exited and is
+skipped rather than reported with zeroed metrics.
+
+### Container metrics
+
+| Field | Source |
+|---|---|
+| `cpu_usage_usec`, `cpu_percent` | `cpu.stat` → `usage_usec`, delta over elapsed time |
+| `memory_bytes` | `memory.current` |
+| `memory_limit_bytes`, `memory_percent` | `memory.max`; `max` means unlimited and reports 0 |
+| `pids` | `pids.current` |
+| `read_bytes`, `write_bytes` | `io.stat`, summed across devices |
+| `read_bytes_rate`, `write_bytes_rate` | delta over elapsed time |
+| `process_count` | processes listed in `cgroup.procs`, across the scope and every cgroup beneath it |
+
+`cpu_percent` is a percentage of a **single core**, so a container using two
+cores fully reports `200` — the same convention as `docker stats`.
+
+Rates are per second, not per polling interval. A container seen for the first
+time reports `0` rather than its lifetime totals, because there is no baseline
+to subtract yet.
+
+### Container diagnostics
+
+These are the fields that explain *why* a container is slow, rather than just
+how much it is using.
+
+| Field | Source | What it tells you |
+|---|---|---|
+| `cpu_limit_cores` | `cpu.max` | The quota in whole cores; 0 is unlimited |
+| `nr_throttled` / `nr_periods` / `throttled_percent` | `cpu.stat` | How often the kernel ran the container out of quota and stopped it. **A container can average well below its limit and still be throttled in bursts** — this is the usual explanation for latency that CPU usage does not account for |
+| `throttled_usec` | `cpu.stat` | Total time spent stopped |
+| `cpu_set` | `cpuset.cpus.effective` | CPU affinity; a narrow mask caps throughput regardless of quota |
+| `memory_peak_bytes` | `memory.peak` | High-water mark. This, not current usage, is what a memory limit must accommodate |
+| `anon_bytes` / `file_bytes` | `memory.stat` | Process memory vs reclaimable page cache. Near the limit on cache is usually fine; on anonymous memory it is an OOM candidate |
+| `swap_bytes` | `memory.swap.current` | Swapping is a latency problem long before it is a capacity one |
+| `major_faults` | `memory.stat` `pgmajfault` | Faults served from disk. A climbing value means thrashing |
+| `oom_kills` / `oom_events` | `memory.events` | Processes killed by the OOM killer. Non-zero explains an otherwise mysterious restart |
+| `pids_peak` / `pids_max` | `pids.peak`, `pids.max` | A leak that current usage hides, and how close it is to the fork limit |
+| `cpu_pressure` / `memory_pressure` / `io_pressure` | PSI `*.pressure` | Share of the last 10 s in which work was **stalled** waiting on that resource. Non-zero CPU pressure with low CPU usage means the container is waiting for runtime it cannot get |
+| `read_iops` / `write_iops` | `io.stat` | Operation counts, which expose small-random-I/O workloads that byte rates make look idle |
+| `uptime_seconds` | main process start time | Short uptime on a long-lived service means it restarted |
+
+### Container naming
+
+`name` is the **main process name**, read from `/proc/<pid>/comm`. The
+human-friendly name given to `docker run` lives in the runtime daemon's
+database and cannot be read without connecting to its socket. In practice the
+process name is usually the useful one (`grafana`, `prometheus`).
+
+### Virtual machines
+
+VMs are found by scanning for hypervisor processes:
+
+| Process name prefix | Hypervisor |
+|---|---|
+| `qemu-system`, `qemu-kvm` | qemu/kvm |
+| `cloud-hyper` | cloud-hypervisor |
+| `firecracker` (exact) | firecracker |
+| `VBoxHeadless`, `VirtualBoxVM` | virtualbox |
+| `vmware-vmx` | vmware |
+
+`VBoxHeadless` runs a guest without a window and `VirtualBoxVM` runs one with
+it. The `VirtualBox` manager window runs no guest and is not matched. Firecracker
+is matched by its whole name, because `firecracker-containerd` manages microVMs
+without being one.
+
+Guest configuration is parsed from the command line:
+
+| Field | Source |
+|---|---|
+| `name` | `-name guest=NAME`, or Firecracker's `--id NAME`, falling back to the process name |
+| `uuid` | `-uuid` |
+| `vcpus` | `-smp N` or `-smp cpus=N` |
+| `memory_bytes` | `-m`, accepting `4096`, `4G` and `size=65536000k` |
+| `accelerator` | `-accel`, or `accel=` inside `-machine` |
+| `mac_addresses` | MACs in `-device` netdev arguments |
+| `disk_images` | the `filename` of every `-blockdev` argument, in qemu's JSON or `key=value` form, whatever the image's format: qcow2, raw, `.img`, or a host block device |
+| `rss_bytes` | the hypervisor process itself |
+| `cpu_percent` | CPU-time delta over the sampling window, as a percentage of one core. **Not** the process's lifetime average, which for a guest running for days understates current usage severalfold |
+
+`memory_bytes` is the guest's **configured** RAM while `rss_bytes` is what the
+hypervisor actually occupies on the host. The host figure is normally lower
+because guest memory is faulted in lazily.
+
+These fields describe the running guest:
+
+| Field | Source | What it tells you |
+|---|---|---|
+| `vcpu_threads` | `/proc/<pid>/task/*/comm` matching `CPU N/KVM` | vCPU threads the hypervisor actually created. A mismatch with `vcpus` means the guest is still starting or the topology changed at runtime |
+| `thread_count` | thread directory count | Every thread including I/O and emulation workers |
+| `uptime_seconds` | process start time | How long the guest has been running |
+| `net_rx_rate` / `net_tx_rate` | joined from the tap interfaces | The guest's real network throughput, measured from the host. **Reported from the guest's perspective**: traffic the host receives on the tap is traffic the guest sent |
+| `disk_image_bytes` | `stat` of each image file; for a host block device, its capacity from `/sys/dev/block/<major>:<minor>/size` | On-disk size of the images plus the capacity of whole devices; a disk this user cannot stat adds 0 |
+
+A guest that runs in its own `.scope` cgroup, as libvirt guests do, also has
+figures read from that cgroup:
+
+| Field | What it tells you |
+|---|---|
+| `disk_read_bytes`, `disk_write_bytes`, `disk_read_rate`, `disk_write_rate`, `disk_read_iops`, `disk_write_iops` | The guest's disk I/O |
+| `memory_current_bytes`, `memory_peak_bytes` | Memory charged to the guest, now and at its highest |
+| `cpu_pressure`, `io_pressure` | Share of time the guest was stalled |
+
+A hypervisor started outside a scope has none of these.
+
+The GUI compares total vCPUs against host threads and highlights the count
+when the guests are oversubscribed.
+
+### Linking a guest to host networking
+
+`tap_interfaces` maps each guest NIC to the host tap device carrying its
+traffic. A tap's own MAC differs from the guest NIC MAC only in the first
+octet's locally-administered bit, so the last five octets are compared. This is
+what lets you connect a `vnet0` traffic spike in the Network tab to the guest
+producing it.
+
+### Is there a runtime or a hypervisor at all?
+
+Most hosts run no containers and no VMs, and a tab that always opens onto
+"nothing running" is noise. So the snapshot says whether the node has a
+container runtime (`container_runtime`) and a VM stack (`hypervisor`), and the
+dashboard hides a tab only when the answer is `absent`.
+
+Each is a tri-state with the evidence behind it:
+
+```json
+"container_runtime": {
+  "state": "present",
+  "evidence": [
+    { "stack": "docker", "kind": "binary", "path": "/usr/bin/docker" },
+    { "stack": "docker", "kind": "socket", "path": "/run/docker.sock" },
+    { "stack": "docker", "kind": "running", "path": "" }
+  ],
+  "reason": ""
+}
+```
+
+| State | Meaning |
+|---|---|
+| `present` | at least one piece of evidence was found |
+| `absent` | every place the software could be was checked and none of it was there, **and** running workloads could be observed |
+| `unknown` | the question could not be settled; `reason` says why |
+
+`absent` is a proof, not a default. A node that could not look is not a node
+that looked and found nothing, and only the second may hide a tab. A peer whose
+build sends neither field is read by the dashboard as `unknown`.
+
+### Runtime and hypervisor evidence
+
+Nothing is executed and no socket is opened: existence is the whole question.
+
+**Running workloads** (`kind: running`) are the containers and VMs described
+above. They are evidence whenever the workloads are scanned, so a container
+that starts shows the Containers tab in the same snapshot that lists it. A
+hypervisor process counts even when its command line could not be read and it
+produced no VM entry: it was seen, and seeing it is the proof. A running qemu
+guest is reported under `qemu`, the same stack name its binaries are, so the
+panel shows one qemu row.
+
+**Binaries** (`kind: binary`) are looked for in `/usr/local/sbin`,
+`/usr/local/bin`, `/usr/sbin`, `/usr/bin`, `/usr/libexec`, `/sbin`, `/bin`,
+`/snap/bin` and NixOS's `/run/current-system/sw/bin`. Each directory is listed
+once; a directory that is a symlink to one already listed (`/bin` on
+merged-/usr) is skipped, so each executable is reported once, under its `/usr`
+path. A symlink counts only if it resolves to a file: a dangling snap alias, or
+a directory of that name, is not a runtime.
+
+| Stack | Binaries | Other evidence |
+|---|---|---|
+| docker | `docker`, `dockerd` | socket `/run/docker.sock` |
+| containerd | `containerd` | socket `/run/containerd/containerd.sock` |
+| nerdctl | `nerdctl` | |
+| podman | `podman` | socket `/run/podman/podman.sock` |
+| crio | `crio` | socket `/run/crio/crio.sock` |
+| lxc, lxd, incus | `lxc-start`, `lxd`, `incus` | |
+| qemu | `qemu-system-*`, `qemu-kvm` | |
+| libvirt | `libvirtd`, `virtqemud` | sockets `/run/libvirt/libvirt-sock`, `/run/libvirt/virtqemud-sock` |
+| virtualbox | `VBoxManage` | module `vboxdrv` (`/sys/module/vboxdrv`) |
+| xen | `xl` | `control_d` in `/proc/xen/capabilities` |
+| cloud-hypervisor | `cloud-hypervisor` | |
+| firecracker | `firecracker` | |
+| vmware | `vmware` | module `vmmon` |
+
+Daemonless podman usually has no socket, which is why binaries count at all.
+Only `/run` is probed for sockets: `/var/run` is a symlink to it on every
+current distribution, and probing both would report one socket twice.
+
+**What does not count.** `/dev/kvm`, and the `kvm` modules behind it, are
+present on nearly every x86 machine whether or not anyone runs VMs there. A Xen
+**guest** has `/proc/xen` too; only a control domain (dom0), whose capabilities
+say `control_d`, hosts VMs.
+
+### When the answer is unknown
+
+- **A probe failed** for any reason other than the file not existing — a
+  permission error, a symlink loop. It proves nothing either way. Evidence
+  found elsewhere still makes the state `present`.
+- **sysmon is running in a container.** A container's filesystem is not the
+  host's: finding no binaries proves nothing, and finding one proves only that
+  the image ships it, so binaries are not looked for at all. A container is
+  recognised in two ways:
+  - from the files container engines place inside it: `/.dockerenv`,
+    `/run/.containerenv`, `/run/systemd/container`,
+    `/run/host/container-manager`, and the Kubernetes service account mount
+    `/var/run/secrets/kubernetes.io`;
+  - from `/proc/self/cgroup`, because a containerd or CRI-O pod with no service
+    account token leaves none of those files. On a host every process sits in a
+    named cgroup. In a container it is at the root of a private cgroup namespace
+    (`0::/`, or on pure cgroup v1 every hierarchy at `/`, which a systemd host
+    never shows because its `name=systemd` membership is named), or under a
+    container scope, a cgroupfs-driver `/docker/<id>`, or a `kubepods` slice.
+
+  A host without systemd that keeps processes in the root cgroup is read as a
+  container too, and the cost is a tab left showing. Evidence the container
+  *can* see still counts: a mounted docker socket is the host's, `/sys/module`
+  and `/proc/xen` describe the host's kernel, and with `pid: host` the host's
+  VMs are visible.
+- **sysmon is in a private PID namespace** (`unshare --pid`, systemd's
+  `PrivatePIDs=`, a container without `pid: host`). The process list then
+  holds only the namespace's own processes, so VMs are not observable. This is
+  read from `/proc/self/ns/pid`, whose inode is `4026531836` only in the
+  initial namespace (the kernel's fixed `PROC_PID_INIT_INO`). `NSpid` in
+  `/proc/self/status` cannot answer it: it is relative to the namespace that
+  mounted `/proc`, and inside a container that mounted its own it reads as one
+  PID. A link that cannot be read counts the same as a nested namespace.
+- **`/proc` hides other users' processes.** Mounted with `hidepid` (any value
+  but `0`/`off`), `/proc` still lists, but a guest running as `libvirt-qemu` is
+  simply not in it. VMs are then not observable, and the capability notes say
+  why, unless sysmon is in the mount's `gid=` group or holds `CAP_SYS_PTRACE` in
+  the initial user namespace. A capability held inside `unshare -U` or a
+  rootless sandbox does not reach the host's processes. The namespace is
+  identified by the inode of `/proc/self/ns/user` (`PROC_USER_INIT_INO`), not by
+  its UID map, which a child namespace can make look like the identity. When the
+  `/proc` mount options, the capability mask or the namespace links cannot be
+  read, hidden processes cannot be ruled out, which has the same consequence.
+  A missing `/proc/self/mountinfo`, or one that lists no procfs on `/proc`,
+  counts as unreadable mount options.
+- **A listed process could not be identified**, for any reason other than it
+  having exited: it may have been a hypervisor, so VMs are not observable. The
+  same holds for a hypervisor process whose command line cannot be read: its
+  stack counts as running, but the VM list is missing a guest.
+- **A container check failed.** If a marker file or `/proc/self/cgroup` cannot
+  be read, whether the filesystem is the host's is unsettled, and binaries are
+  not looked for, exactly as inside a container. A missing `/proc/self/cgroup`,
+  or one with no parseable membership line, counts too, since every procfs has
+  one.
+- **The workloads cannot be observed.** For containers: no cgroup v2 tree, or
+  one the scan could not fully read — a directory it could not list, or a
+  container scope whose `cgroup.procs` it could not read.
+  `containers_observable` is then false and a note names the failure. For VMs:
+  an unreadable process list.
+
+### What the runtime check costs
+
+A scan lists the nine binary directories and stats about a dozen other paths:
+roughly a millisecond, most of it listing `/usr/bin`. Collection can run every
+500 ms, so the scan is reused for **30 seconds**. That bounds how long a newly
+installed but idle runtime goes unnoticed, which is shorter than it takes to
+install one and then look at the dashboard.
+
+The decision is refreshed on every snapshot, not only when the virtualization
+collector runs. That collector is in the medium tier, every fifth snapshot,
+which at a 60-second interval would stretch the 30-second recheck to five
+minutes. Refreshing costs a clock read unless the scan is due. Whether `/proc`
+shows every process (private PID namespace, hidepid) is not part of that cached
+scan: it describes a process list, so it is read with each VM scan and stays
+paired with the list it vouches for.
+
+Running workloads are as fresh as the container and VM lists themselves: both
+come from the same medium-tier scan, and the refresh re-judges that scan
+rather than repeating it. So a container appears in the tab's data and makes
+the tab present in the same snapshot; there is no moment when the dashboard
+holds a running workload behind a hidden tab. Rescanning workloads on every
+snapshot would make the whole collector fast-tier — tens of milliseconds of
+process walking per tick on a host with a thousand processes — to learn earlier
+about a workload the panel could not show yet anyway.
+
+### Virtualization in the API and the GUI
+
+The snapshot carries a `virtualization` object:
+
+```json
+{
+  "virtualization": {
+    "cgroup_version": "v2",
+    "runtimes": ["docker"],
+    "containers": [ ... ],
+    "vms": [ ... ],
+    "container_runtime": { "state": "present", "evidence": [ ... ], "reason": "" },
+    "hypervisor": { "state": "absent", "evidence": [], "reason": "" }
+  }
+}
+```
+
+There are two tabs, mirroring the CLI's `containers` and `vms` subcommands. Each
+exists unless the node proved it has no runtime or VM stack (see above), and
+each lists the evidence it was shown for:
+
+- **Containers** — rollup (count, total CPU and memory, PIDs, throttled count,
+  OOM kills), a table with limit/throttling/peak/uptime columns, and a detail
+  drawer per container showing throttling, memory breakdown, OOM history, PID
+  limits and PSI.
+- **Virtualization** — rollup (VM count, total CPU, vCPUs against host threads,
+  configured and resident RAM) and a detail card per VM.
+
+### Container images and runtime storage
+
+Image inventory is the one thing that **cannot** be read from the kernel. Layer
+sizes and image metadata live in the runtime's own database, and its storage
+directory is root-owned. So `RuntimeCollector` is the only collector that talks
+to a container daemon.
+
+**There is no switch for it.** Whenever the process can open a runtime socket,
+the collector uses it, in the server, the desktop app and the one-shot commands
+alike. Access to the socket is the grant, and it is effectively root-equivalent
+on the host, so give it only when you want the image inventory. A host where no
+socket can be opened reports the runtime as not available, which is not an
+error.
+
+The sockets are tried in this order: `/var/run/docker.sock`,
+`/run/docker.sock`, `/run/podman/podman.sock`.
+
+| Field | Why an operator wants it |
+|---|---|
+| `root_dir` | Where images, layers and volumes actually live. Frequently relocated away from the default, so it is the first thing to check when a filesystem fills up |
+| `storage_driver`, `backing_filesystem` | overlay2 on extfs, and so on |
+| `layers_bytes` | Deduplicated size of all image layers |
+| `reclaimable_bytes`, `unused_images`, `dangling_images` | What an image prune would return |
+| `volumes_*` | Volume count and size, and how much belongs to volumes nothing references |
+| `build_cache_*` | Build cache size, which can dwarf the images themselves |
+| `images[]` | Per-image tag, size, shared size and how many containers use it, largest first, up to 500 |
+
+Per-image sizes **include layers shared with other images**, so they do not sum
+to the total; the reclaimable estimate is capped at the deduplicated size on
+disk for the same reason.
+
+### Free space on the data root
+
+`runtime_disk` is `{path, total_bytes, free_bytes}`: the filesystem a container
+runtime writes its images and layers to, which is what fills up under CI jobs.
+It does **not** need the runtime's API, and is measured on every node.
+
+The path measured is the first of these that exists:
+
+1. `root_dir`, when the runtime's API answered;
+2. `/var/lib/docker`;
+3. `/var/lib/containers/storage` (Podman and every containers/storage engine);
+4. `/`, so a node with no runtime at all still reports its free disk.
+
+It is a `statfs` of that path, not a lookup in the disk list. A data root is
+often a bind mount, and the disk list shows the filesystem behind it only under
+its own mount point. `statfs` needs only traversal of the parent directories, so
+it works for a `sysmon` user outside the docker group, whose runtime API is
+unreachable. `free_bytes` is what an unprivileged writer may use (`f_bavail`,
+`df`'s "Avail").
+
+A path that does not exist is passed over. Any other failure (permission, I/O)
+leaves `path` empty rather than measuring the next candidate, which would be
+another filesystem under the data root's name. **An empty `path` is unknown**,
+and so is a snapshot without the field: the zero sizes beside it are never a
+full disk. It is collected in the medium tier, after the runtime collector, so a
+relocated `root_dir` is measured from the first collection.
+
+In a container, the host's `/var/lib/docker` is not visible unless it is
+mounted, so the candidates fall through to the container's own `/`. That is
+reported as `/`, so the gap is visible.
+
+### Why the disk-usage query is asynchronous
+
+The runtime's disk usage query walks every layer, volume and cache entry. On a
+host with a large image library it can take most of a minute. A snapshot must
+never block on that, so the query runs on a background goroutine at most once
+every five minutes, with a 60 s timeout, and each snapshot serves the last
+completed result. Engine details (`/info`) are cheap and are collected inline.
+
+`sysmon images` waits for the first result, so a one-shot command prints sizes
+rather than zeros. The wait's contract is in
+[engineering](engineering.md#waiting-for-the-runtimes-disk-usage).
+
+### What virtualization cannot show
+
+- **In-guest metrics.** A guest's own CPU and memory usage, filesystem
+  utilisation and processes are not visible from the host.
+- **Disk I/O of a VM outside a `.scope` cgroup.** Its activity still shows up in
+  the host's per-device figures on the Storage tab.
+- **Container names** given to the runtime; `name` is the process name.
+- **Containers on a cgroup v1 host.** The version is detected and reported in
+  `cgroup_version`, but the metrics are read from v2 files, so the list is empty.
+- **Kubernetes pods as groups.** Containers in pods are found through their
+  containerd or CRI-O scopes; pod-level grouping is not reconstructed.
+
+## Drive slots
+
+The drive-slot collector reads each drive bay's health from the server's
+management controller (BMC): presence, health, the fault LED, a predicted
+failure, a rebuild in progress and, where the BMC reports it, the media life
+left. It exists because a bay can be faulted while every block device the kernel
+sees reads healthy: the drive sits behind a RAID controller, and the BMC is the
+one component that sees the bay.
+
+It polls once a minute at any snapshot interval, and a whole poll is bounded
+at two minutes. A one-shot CLI command waits for its poll to finish before it
+takes the reading it prints. The result is the snapshot's `drive_slots` field,
+the **Drive bays** card on the Storage tab, the `drive_slot_fault` alert and the
+`sysmon_drive_slot_*` series.
+
+### Where the bays are read from
+
+1. **Redfish**, when `bmc.redfish_url` is set. The collector walks
+   `/redfish/v1/Systems/*/Storage/*` for their `Drives`. When that finds none,
+   or the service does not implement `/redfish/v1/Systems` and answers it 404,
+   it walks `/redfish/v1/Chassis/*`, using the chassis `Links.Drives` and its
+   `Drives` collection. Any other error on Systems ends the poll. It then reads
+   each drive. Each collection is read across all its pages: the walk follows
+   `Members@odata.nextLink`, and a link back to a page it has already read ends
+   the walk with an error.
+2. **In-band IPMI**, through `/dev/ipmi0`, when Redfish is not configured or
+   fails. A reading taken over IPMI after a Redfish failure still carries the
+   Redfish error in `reason`, so a broken configuration is not hidden behind a
+   working fallback. This source is available on linux/amd64 and linux/arm64
+   only.
+
+With neither source the collector is unavailable. `reason` then says
+`no BMC configured (bmc.redfish_url) and no IPMI device at /dev/ipmi0`. That
+is a fact about the host, not a failure.
+
+### Configuration
+
+Only `sysmon serve` applies the `bmc.*` keys. The desktop app and the one-shot
+CLI commands read the bays over IPMI alone. For a worked setup, see
+[Show drive bays](user.md#show-drive-bays).
+
+| Key | Meaning |
+|---|---|
+| `bmc.redfish_url` | The BMC's Redfish endpoint. It must be `https`. The URL must not contain credentials, and a URL that does is rejected without being quoted. Only the scheme and host are used: every request goes under `/redfish/v1`. Empty means Redfish is off. |
+| `bmc.username` | The Redfish account. Required with `redfish_url`. A read-only BMC role is enough. |
+| `bmc.password_file` | The file that holds the password. Required with `redfish_url`. |
+| `bmc.ca_file` | A PEM bundle of the CAs allowed to have signed the BMC's certificate, instead of the system roots. |
+| `bmc.insecure_skip_verify` | Turns certificate verification off. Default `false`. |
+| `bmc.timeout_ms` | The timeout for one Redfish request. Default 10000. A value of zero or less is replaced by the default. |
+
+Every key is **boot-only**: a change takes effect on restart. The settings view
+withholds `redfish_url`, `username`, `password_file` and `ca_file`, reporting
+only whether each is set.
+
+The password is read from `password_file` on every poll and is never held in the
+configuration. It never appears in a log line, an error, a metric label or the
+snapshot. TLS verification is on by default, with TLS 1.2 as the minimum.
+
+### What goes on the wire
+
+**Redfish: GET only.** Each request carries `Authorization: Basic`, `Accept:
+application/json` and `OData-Version: 4.0`. The collector has no write path to
+the BMC. It also refuses:
+
+- a link that leaves the configured host, or points outside `/redfish/v1`;
+- a response larger than 4 MiB;
+- more than 512 requests in one walk.
+
+**IPMI: three read commands, and nothing else.** Each request goes through one
+function that refuses any command not on this list before it reaches the device:
+
+| NetFn | Command | Name |
+|---|---|---|
+| `0x0A` Storage | `0x22` | Reserve SDR Repository |
+| `0x0A` Storage | `0x23` | Get SDR |
+| `0x04` Sensor | `0x2D` | Get Sensor Reading |
+
+The collector walks the SDR repository for sensors the BMC owns of sensor type
+`0x0D`, Drive Slot. It reads each one's state, and stops after 1024 records.
+A sensor whose reading is unavailable, or whose scanning the BMC has disabled,
+is reported with no health and raises no alert: its state bits may be stale.
+Its `state` says which (`reading unavailable` or `sensor scanning disabled`).
+
+### Drive slot fields
+
+`drive_slots` carries `available`, `source` (`redfish` or `ipmi`), `reason` and
+`slots`. Each slot has these fields:
+
+| Field | Meaning |
+|---|---|
+| `id` | The bay's stable identity. For Redfish it is the drive's canonical `@odata.id` path, such as `/redfish/v1/Systems/1/Storage/SAS/Drives/0`, or the link it was read from when the BMC omits `@odata.id`. It is not the Drive `Id`, which is unique only within its collection, so two controllers can each have a drive `0`. For IPMI it is the sensor's name. It is the UI row key, the metric label and the alert resource. |
+| `slot` | The label printed on the chassis: Redfish `PhysicalLocation.PartLocation.ServiceLabel`, then the drive's `Name`, then its `Id`, then the last segment of `id`. |
+| `present` | A drive is in the bay. In Redfish this is any `Status.State` other than `Absent`. |
+| `health` | `ok`, `warning`, `critical`, or empty when unknown. An empty bay and an unreadable sensor have no health. |
+| `state` | The source's own words. For Redfish this is `Status.State`. For IPMI it is the asserted offsets, comma-separated (`Drive Presence, Drive Fault`). |
+| `fault` | The fault LED. In Redfish this is Health `Critical`. In IPMI it is the Drive Fault or In Failed Array offset. |
+| `failure_predicted` | The drive predicts its own failure, and its health is at least `warning`. |
+| `rebuilding` | A rebuild or remap is in progress. |
+| `media_life_left_percent`, `media_life_reported` | Redfish `PredictedMediaLifeLeftPercent`. The percentage means something only when `media_life_reported` is true. IPMI has no such reading. |
+| `manufacturer`, `model`, `serial_number`, `media_type`, `protocol`, `capacity_bytes` | Redfish inventory. IPMI leaves them empty. |
+
+### Drive slot alert and metrics
+
+`drive_slot_fault` (Storage tab, always on) fires for each bay that has a fault
+or `critical` health (severity critical), and for each bay that predicts its
+failure or has `warning` health (severity warning). Its resource is the bay's
+`id`. See [alerts](../alerts/user.md).
+
+The metrics are `sysmon_drive_slots_available`, plus these series labelled by
+`slot` (the `id`):
+
+- `sysmon_drive_slot_present`
+- `sysmon_drive_slot_fault`
+- `sysmon_drive_slot_failure_predicted`
+- `sysmon_drive_slot_rebuilding`
+- `sysmon_drive_slot_health` (0 ok, 1 warning, 2 critical): only when the health is known.
+- `sysmon_drive_slot_media_life_left_percent`: only when the BMC reports it.
+
+`reason` is never exported.
 
 ## Thread safety
 
-There are no mutexes in the collection path. Each sub-collector stores its
-latest result behind an `atomic.Pointer`, and the tick counter is an
-`atomic.Uint64`. A reader always gets a complete, internally consistent result —
+Each sub-collector stores its latest result behind an `atomic.Pointer`, and the
+tick counter is an `atomic.Uint64`, so no lock guards a result. The NVML build
+has one mutex, `nvmlMu`, which serialises calls into the driver library. A reader always gets a complete, internally consistent result —
 just possibly one tick old, which is the correct trade for a monitor.

@@ -1,6 +1,6 @@
 # GUI — CLI
 
-> **Status: NORMATIVE** · Scope: how the GUI is started · Last verified: 2026-10-09
+> **Status: NORMATIVE** · Scope: how the GUI is started · Last verified: 2026-12-23
 > Conflicts with this document are defects. Fix them here first.
 
 The GUI has no verb of its own. It is the default action of the root command.

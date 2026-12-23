@@ -124,6 +124,14 @@ jobs:
         env:
           CONFLICT_SCAN_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
 
+      # The handbook's regression suites for the review workflows, run against
+      # this repository's copies (code-review v5.18.0's re-run on CI and the
+      # Claude fallback, v1.1.1).
+      - name: Code review template tests
+        run: |
+          python3 -I .github/workflows/testdata/code-review-v5180-tests.py .github/workflows/code-review.yml
+          python3 -I .github/workflows/testdata/code-review-claude-v111-tests.py
+
       # Its own step so a signing failure is named in the job list rather than
       # buried in lint output. On a push to main there is no pull_request
       # context, the base is empty, and the scan reports SKIPPED -- correctly,
@@ -503,7 +511,7 @@ jobs:
           docker save go-sysmon:ci -o go-sysmon-ci.tar
           # aquasec/trivy:latest, pinned by digest
           docker create --name "$scanner" \
-            aquasec/trivy@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c image \
+            aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 image \
               --input /tmp/go-sysmon-ci.tar \
               --severity CRITICAL,HIGH \
               --no-progress \

@@ -4,16 +4,18 @@
 [![Go Reference](https://pkg.go.dev/badge/github.com/jeremyhahn/go-sysmon.svg)](https://pkg.go.dev/github.com/jeremyhahn/go-sysmon)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 
-Real-time Linux system monitor with a desktop GUI, web dashboard, CLI, system
-tray, and Cinnamon panel applet — from a single Go codebase.
-
-Everything is read from the kernel: `/proc`, `/sys`, cgroups and ioctls. There
-is no agent and no database, the configuration file is optional, and the web
-dashboard is embedded in the binary, so deploying it is copying one file.
+Real-time Linux system monitor for workstations, servers and fleets of them,
+with a desktop GUI, web dashboard, CLI, system tray, and Cinnamon panel applet —
+from a single Go codebase. Everything is read from the kernel: `/proc`, `/sys`,
+cgroups and ioctls. There is no agent and no database, the configuration file is
+optional, and the web dashboard is embedded in the binary, so deploying it is
+copying one file.
 
 ---
 
 ## Features
+
+Every feature, its requirements and its status are in [docs/SPEC.md](docs/SPEC.md).
 
 ### Metrics
 
@@ -30,13 +32,13 @@ dashboard is embedded in the binary, so deploying it is copying one file.
 | **Sensors** | Core temperatures, voltages, RAPL package power, thermal zones, throttle counters, fan speeds and PSI pressure |
 | **Containers** | Per-container CPU, memory, PIDs and I/O from cgroup v2 — plus **CPU throttling, OOM kills, memory peak, swap, major faults, PID limits and PSI stall pressure**. No runtime socket required |
 | **Virtual machines** | Guest name, UUID, vCPUs, configured and resident memory, accelerator, disk images, host NICs, per-guest disk I/O and network throughput — all from the host side, no guest agent |
-| **Images** | Container image inventory, layer sizes, reclaimable space, volumes and build cache (opt-in, see below) |
+| **Images** | Container image inventory, layer sizes, reclaimable space, volumes and build cache (needs access to the runtime's socket, see [Privileges](#privileges)) |
 
 ### Interfaces
 
 - **Web dashboard** — server-sent event streaming with a selectable refresh rate (500ms to 60s), embedded in the binary
 - **Desktop GUI** — Wails v2 native window
-- **CLI** — formatted terminal output, `--json` on every command, `--refresh` for continuous updates
+- **CLI** — formatted terminal output, `--json` on every reporting command, `--refresh` for continuous updates on the metric commands
 - **System tray** — live CPU/RAM/swap/GPU/load in the notification area
 - **Cinnamon applet** — Cairo-rendered per-core bars and gauges in the panel, and a popup section per subsystem, NPUs included
 - **REST + streaming API** — `GET /api/snapshot` and `GET /api/events` for your own clients, with optional TLS; every endpoint is in [docs/server/api.md](docs/server/api.md)
@@ -44,12 +46,13 @@ dashboard is embedded in the binary, so deploying it is copying one file.
 
 ### Server
 
-- **Alerts** — threshold rules from the configuration, evaluated on the server; the dashboard, `GET /api/snapshot` and `/metrics` report the same set of firing rules
+- **Alerts** — threshold and state rules from the configuration, evaluated on the server; the dashboard, `GET /api/snapshot` and `/metrics` report the same set of firing rules
 - **Fleet** — a node with peers polls their summaries and rolls them up; aggregators nest into a tree, and the fleet view is paged server-side
-- **History** — with a `prometheus` config section, each node remote-writes its own series and the dashboard charts ranges back from Prometheus (`sysmon-server` only; the desktop build is real-time)
-- **Configuration** — an optional YAML file (`/etc/go-sysmon/sysmon.yaml`), `SYSMON_*` environment variables and flags, in rising precedence. `SIGHUP` (`systemctl reload`) or `server.watch: true` reloads it without a restart
+- **History** — with a `prometheus` config section, each node remote-writes its own series and the dashboard charts ranges back from Prometheus (the released `sysmon-server` binary or `make build-server`; the desktop build and the container image are real-time only)
+- **Configuration** — an optional YAML file, environment variables and flags, reloadable without a restart ([Configuration](#configuration))
 
-See [docs/server/alerting-fleet-config.md](docs/server/alerting-fleet-config.md).
+See [configuration](docs/configuration/user.md), [alerts](docs/alerts/user.md),
+[fleet](docs/fleet/architecture.md) and [Prometheus and history](docs/prometheus-metrics/user.md).
 
 ### Engineering
 
@@ -78,10 +81,7 @@ curl -LO "https://github.com/jeremyhahn/go-sysmon/releases/download/${tag}/${bin
 curl -LO "https://github.com/jeremyhahn/go-sysmon/releases/download/${tag}/${bin}.sha256"
 sha256sum -c "${bin}.sha256"
 sudo install -m 0755 "${bin}" /usr/local/bin/sysmon-server
-sysmon-server serve --addr :8080
 ```
-
-Then open `http://localhost:8080/`.
 
 Or as a container, **on a Linux host**. The image is multi-arch (`linux/amd64` and
 `linux/arm64`), so Docker pulls the build that matches the host:
@@ -91,14 +91,15 @@ docker run -d --name sysmon \
   --pid=host --network=host \
   -v /sys:/sys:ro -v /sys/fs/cgroup:/sys/fs/cgroup:ro \
   -v /etc/os-release:/etc/os-release:ro \
-  ghcr.io/jeremyhahn/go-sysmon:latest serve --addr :8080
+  -e SYSMON_SERVER_ADDR=:8080 \
+  ghcr.io/jeremyhahn/go-sysmon:latest
 ```
 
 The host flags are not optional. Without them the container reports *itself* --
 one process, its own veth pair -- rather than the host. Add `--privileged` for
 SMART disk health; capabilities alone are not enough. There is a
 [docker-compose.yml](docker-compose.yml) with every setting explained, and
-[docs/server/container.md](docs/server/container.md) covers the trade-offs.
+[docs/server/user.md](docs/server/user.md#containers) covers the trade-offs.
 
 Two things that catch people out:
 
@@ -106,10 +107,28 @@ Two things that catch people out:
   container measures the Linux VM it runs in, not your laptop. It starts, and
   the numbers are real -- they are just the VM's. Run the native binary on a
   Linux machine and point a browser at it instead.
-- **`--network=host` means `--addr` picks the real host port**, so there is no
-  `-p` mapping and nothing warns you if the port is taken -- the container just
+- **`--network=host` means `SYSMON_SERVER_ADDR` picks the real host port**, so
+  there is no `-p` mapping and nothing warns you if the port is taken -- the container just
   exits. Detached, that looks like nothing happened. `docker logs sysmon` has
-  the reason; `--addr :9090` moves it.
+  the reason; `-e SYSMON_SERVER_ADDR=:9090` moves it, and the image's
+  healthcheck follows.
+
+---
+
+## Quick start
+
+With the binary from [Install](#install), start the web dashboard:
+
+```bash
+sysmon-server serve --addr :8080
+```
+
+Then open `http://localhost:8080/`. The container above already serves the same
+address. For a one-shot summary in the terminal instead:
+
+```bash
+sysmon-server overview
+```
 
 ---
 
@@ -121,8 +140,7 @@ subcommand; only their runtime dependencies differ.
 | | `bin/sysmon` | `bin/sysmon-server` |
 |---|---|---|
 | Build tags | `desktop,production,webkit2_41,nvml,systray` | `prometheus,nvml` |
-| Shared libraries | **129** (GTK, WebKit, libsoup, …) | **3** (libc, ld.so, vdso) |
-| Size | ~22 MB | ~15 MB |
+| Shared libraries | GTK, WebKit, libsoup and what they pull in | libc, ld.so and the vdso only |
 | Native GUI window | yes | no |
 | CLI and `serve` | yes | yes |
 | Runs on a headless host | **no** | yes |
@@ -142,8 +160,8 @@ Deploy `sysmon-server` to servers; use `sysmon` on a workstation.
 
 - **Go** — the version pinned by the `go` directive in `go.mod` (downloaded automatically)
 - **Node.js**, the LTS release in `.node-version` — builds the embedded web frontend
-- **CGO** — mandatory. `pkg/collector` imports NVIDIA `go-nvml`, which does not compile with `CGO_ENABLED=0`
-- **Docker** — only for `make integration-test`
+- **CGO** and a C compiler — for both binaries. Their `nvml` build tag brings in NVIDIA `go-nvml`, which does not compile with `CGO_ENABLED=0`; the packages build without cgo when the tag is absent
+- **Docker** — only for the container targets: `make integration-test`, `make test-extensions-desktop` and `make scan-image`
 
 ### Wails desktop dependencies
 
@@ -180,18 +198,19 @@ make build-desktop   # desktop binary only
 
 ---
 
-## Usage
+## Commands
 
 ```bash
 # Web dashboard
 sysmon-server serve --addr :8080
-sysmon-server serve --addr 10.0.0.5:8080 --interval 500
+sysmon-server serve --addr 192.0.2.5:8080 --interval 500
 
-# Desktop GUI
+# Desktop GUI: the desktop build, with a display
 sysmon
 
-# CLI — every command supports --json and --refresh
-sysmon                  # one-shot overview
+# CLI: the same verbs in sysmon and sysmon-server.
+# --json works on each verb from overview to version; --refresh on overview to vms.
+sysmon overview         # one-shot summary; also sysmon-server with no verb
 sysmon host             # hostname, OS, kernel, uptime, boot time
 sysmon cpu              # topology, per-core usage, temperatures, flags
 sysmon memory           # usage, swap, per-DIMM detail
@@ -204,9 +223,33 @@ sysmon vms              # virtual machines
 sysmon images           # image inventory and reclaimable space
 sysmon doctor           # what works here, and how to fix what does not
 sysmon version          # version, commit, build date
+
+# Exit 0 only when the local server is ready
+sysmon-server healthcheck --addr :8080
 ```
 
-Full reference: **[docs/cli/reference.md](docs/cli/reference.md)**.
+Full reference: **[docs/cli/cli.md](docs/cli/cli.md)**.
+
+---
+
+## Configuration
+
+Nothing needs to be set. `serve` reads an optional YAML file
+(`/etc/go-sysmon/sysmon.yaml`), `SYSMON_*` environment variables and flags, in
+rising precedence. `SIGHUP` (`systemctl reload`) or `server.watch: true` reloads
+the file without a restart. Every key is in
+[docs/configuration/user.md](docs/configuration/user.md). The main inputs:
+
+| Variable | Purpose | Default | Required |
+|---|---|---|---|
+| `SYSMON_<KEY>` | Overrides one configuration key of `serve`: `server.addr` is `SYSMON_SERVER_ADDR` ([keys](docs/configuration/user.md)) | the file, then the built-in default | no |
+| `SYSMON_ADDR`, `SYSMON_INTERVAL`, `SYSMON_LOG_LEVEL` | Settings of the systemd service, in `/etc/go-sysmon/sysmon.env` ([example](deploy/sysmon.env.example)) | the unit's defaults | no |
+| `WITH_SYSTRAY` | `make` input: `0` builds the desktop binary without the tray | `1` | no |
+| `HOST` | `make deploy` input: the target host | none, the target stops | for `make deploy` |
+| `USER` | `make deploy` input: the SSH account on the target | your login name | no |
+
+The other `make deploy` inputs are in
+[docs/deployment/cli.md](docs/deployment/cli.md).
 
 ### Logging
 
@@ -219,15 +262,18 @@ sysmon-server serve --log-file /var/log/sysmon/server.log --log-format json
 
 `--log-file`, `--log-level` and `--log-format` are global to every subcommand.
 
-### Privileges
+---
+
+## Privileges
 
 sysmon runs unprivileged and degrades gracefully. `sysmon doctor` reports what
 is unavailable and why:
 
 | Feature | Requirement |
 |---|---|
-| SMART / NVMe health, disk temperature | root, or membership of the `disk` group |
-| DIMM detail from SMBIOS | root |
+| SMART health and temperature of directly attached SATA drives | root, or the `disk` group and `CAP_SYS_RAWIO`, which the [shipped unit leaves out](docs/deployment/architecture.md#privileges) |
+| NVMe health, and drives behind a MegaRAID controller | root, or `CAP_SYS_ADMIN` and `CAP_DAC_OVERRIDE` |
+| DIMM detail from SMBIOS | root, or `CAP_DAC_OVERRIDE` |
 | Drive-bay health | a BMC Redfish account (`bmc.redfish_url`), or read access to `/dev/ipmi0` |
 | NPU clients owned by other users | root (their `/proc/<pid>/fd` links are not readable otherwise) |
 | Container image inventory | the `docker` group |
@@ -239,12 +285,18 @@ is unavailable and why:
 ## Deploying
 
 ```bash
-make deploy HOST=user@host
+make deploy HOST=host.example.com USER=deploy
 ```
 
-Checks the target's architecture and glibc, installs to `/usr/local/bin`, and
-verifies the binary runs. See **[docs/server/deployment.md](docs/server/deployment.md)**
-for the systemd unit and hardening notes.
+`USER` is the SSH account and defaults to your own; `HOST` takes no `user@` part.
+
+Checks the target's architecture (x86_64), glibc and port, installs the binary to
+`/usr/local/bin`, and runs it as a hardened systemd service under its own
+account. The service listens on `:8081` unless you pass `SYSMON_ADDR`. See
+**[docs/deployment/user.md](docs/deployment/user.md)**.
+
+`make deploy-binary HOST=user@host` copies the binary alone, with nothing to
+supervise it ([docs/server/user.md](docs/server/user.md#deployment)).
 
 > **Security**: the dashboard has **no authentication**. It exposes hostnames,
 > the full process list, disk serial numbers and network configuration. The
@@ -261,20 +313,25 @@ for the systemd unit and hardening notes.
 |---|---|
 | [docs/](docs/) | Documentation index |
 | [docs/SPEC.md](docs/SPEC.md) | Every feature, its requirements and its status |
-| [docs/cli/reference.md](docs/cli/reference.md) | Every command and flag |
+| [ROADMAP.md](ROADMAP.md) | Milestones, completed work and what comes next |
+| [docs/cli/cli.md](docs/cli/cli.md) | Every command and flag |
 | [docs/cli/architecture.md](docs/cli/architecture.md) | How the CLI renders |
 | [docs/collector/architecture.md](docs/collector/architecture.md) | Data flow from sysfs to screen, RAID members, NPUs |
-| [docs/collector/sensors.md](docs/collector/sensors.md) | Temperature, power and PSI sources |
-| [docs/collector/drive-slots.md](docs/collector/drive-slots.md) | Drive-bay health from the BMC (Redfish, IPMI) |
-| [docs/collector/disk-and-network.md](docs/collector/disk-and-network.md) | Queue depth, peaks, interface classification, DNS |
-| [docs/collector/virtualization.md](docs/collector/virtualization.md) | Containers, VMs and image inventory |
+| [Sensors](docs/collector/architecture.md#sensors) | Temperature, power and PSI sources |
+| [Drive slots](docs/collector/architecture.md#drive-slots) | Drive-bay health from the BMC (Redfish, IPMI) |
+| [Disk and network](docs/collector/architecture.md#disk-and-network) | Queue depth, peaks, interface classification, DNS |
+| [Virtualization](docs/collector/architecture.md#virtualization) | Containers, VMs and image inventory |
 | [docs/monitor/architecture.md](docs/monitor/architecture.md) | Snapshot aggregation and broadcasting |
 | [docs/server/api.md](docs/server/api.md) | REST and event-stream API |
-| [docs/server/alerting-fleet-config.md](docs/server/alerting-fleet-config.md) | Configuration and reload, alerts, fleet, Prometheus and history |
-| [docs/server/delta-streaming.md](docs/server/delta-streaming.md) | Sending only what changed between snapshots |
-| [docs/server/deployment.md](docs/server/deployment.md) | Build, deploy, systemd, modes |
+| [docs/configuration/user.md](docs/configuration/user.md) | Configuration file, environment, reload |
+| [docs/alerts/user.md](docs/alerts/user.md) | Threshold and state rules and per-resource overrides |
+| [docs/fleet/architecture.md](docs/fleet/architecture.md) | Peers, aggregation and transport security |
+| [docs/prometheus-metrics/user.md](docs/prometheus-metrics/user.md) | `/metrics`, remote write and history |
+| [Embedding](docs/server/engineering.md#embedding) | Embedding the server in a Go program |
+| [Delta streaming](docs/server/architecture.md#delta-streaming) | Sending only what changed between snapshots |
+| [Deployment](docs/server/user.md#deployment) | Build prerequisites, the bare binary, reverse proxies |
 | [docs/deployment/user.md](docs/deployment/user.md) | `make deploy` to a remote host as a systemd service |
-| [docs/server/container.md](docs/server/container.md) | Docker and Kubernetes, and the privileges each metric needs |
+| [Containers](docs/server/user.md#containers) | Docker and Kubernetes, and the privileges each metric needs |
 | [docs/gui/architecture.md](docs/gui/architecture.md) | Frontend structure and table conventions |
 | [docs/types/](docs/types/) | Shared data structures and error types |
 | [docs/extensions/](docs/extensions/) | Cinnamon applet and system tray |
@@ -285,22 +342,25 @@ for the systemd unit and hardening notes.
 ## Development
 
 ```bash
-make ci              # the full pipeline CI runs — green locally means green in CI
+make ci              # the pipeline's lint, scan, test and build targets
 make ci-fast         # same, minus the container and browser suites
 
 make test            # unit tests with the race detector
-make integration-test# end-to-end CLI tests in a container
+make integration-test  # the integration suite in a container, with a coverage floor per package
 make test-e2e        # Playwright browser tests
 make tools           # install the pinned analysis tools (golangci-lint, actionlint, gosec, govulncheck)
-make lint            # gofmt, go vet, golangci-lint, check-pins, and the Playwright spec type-check
+make lint            # gofmt, go vet and golangci-lint in every build shape, actionlint, and the repository's check-* gates
 make check-latest    # online: fail when any pin (Go, tools, Node.js, base images, actions) is behind its latest release
 make vulncheck       # govulncheck: dependencies and the standard library
-make audit           # npm audit for the frontend
+make audit           # npm audit for the frontend; make ci runs it as audit-report, which never fails the run
 make coverage-collector   # one package's coverage; every package has coverage-<pkg>
 ```
 
-`make ci` runs exactly what the GitHub workflow runs, in the same order, so the
-two cannot drift.
+`make ci` runs the same Makefile targets as the GitHub workflow. The workflow
+also checks that commits are signed and builds and scans the container image. A
+pull request runs the PR tier only. A push to `main`, a manual run, or a pull
+request opened with the `ci:full` label runs the rest
+([CI tiers](docs/testing/architecture.md#ci-tiers)).
 
 Analysis tool versions are pinned once, at the top of the `Makefile`
 (`GOLANGCI_LINT_VERSION` and friends). `make lint`, `make vulncheck` and
@@ -308,7 +368,7 @@ Analysis tool versions are pinned once, at the top of the `Makefile`
 the same `make tools` targets, so local and CI runs use identical tools. To move
 a tool to a new release, bump its pin. Every pin is the latest stable release:
 `make check-latest` fails when one is not, and a daily workflow files an issue
-for it. See [docs/testing/toolchain.md](docs/testing/toolchain.md).
+for it. See [Toolchain](docs/testing/architecture.md#toolchain).
 
 ### Project layout
 

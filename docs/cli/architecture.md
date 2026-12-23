@@ -1,7 +1,7 @@
 # CLI architecture
 
-> **Status: REFERENCE** · Last verified: 2026-10-09
-> As-built description of the go-sysmon CLI.
+> **Status: NORMATIVE** · Scope: `cmd/sysmon`, `pkg/cli` · Last verified: 2026-12-23
+> Conflicts with this document are defects. Fix them here first.
 
 Two packages, split along a deliberate line:
 
@@ -21,6 +21,7 @@ testable against a fixture snapshot without touching hardware.
 | `RenderStorage`     | Per-disk detail with SMART and NVMe health          |
 | `RenderNetwork`     | Per-interface detail with traffic                   |
 | `RenderGPU`         | Per-GPU detail with utilisation bars                |
+| `RenderNPU`         | Per-NPU detail: residency, utilisation, clients     |
 | `RenderContainers`  | Containers, plus the attention block                |
 | `RenderVMs`         | Guests, their disks and their host NICs             |
 | `RenderImages`      | Image inventory and reclaimable space               |
@@ -40,9 +41,9 @@ print most of its output.
 
 In `pkg/cli/format.go`:
 
-- `formatBytes` — B, KB, MB, GB, TB
+- `FormatBytes` — B, KB, MB, GB, TB
 - `formatDuration` — seconds to `Xd Xh Xm`
-- `formatPercent` — a float to `X.X%`
+- `FormatPercent` — a float to `X.X%`
 - `formatBar` — an ASCII bar out of block characters
 - `formatHours` — hours to years and days, for power-on time
 - `formatDataUnits` — NVMe data units, which are 512KB each, to something readable

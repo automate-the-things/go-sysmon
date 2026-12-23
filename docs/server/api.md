@@ -1,18 +1,70 @@
 # API reference
 
-> **Status: NORMATIVE** · Scope: the go-sysmon HTTP API · Last verified: 2026-10-11
+> **Status: NORMATIVE** · Scope: the go-sysmon HTTP API · Last verified: 2026-12-23
 > Conflicts with this document are defects. Fix them here first.
 
 Two ways in: poll `/api/snapshot`, or connect to `/api/events` and let the
 server push. Both carry identical JSON. Use the event stream unless you have a
-reason not to — polling re-encodes a snapshot the server already has.
+reason not to: polling re-encodes a snapshot the server already has.
+
+## Capabilities and transports
+
+The API is served over HTTP only. A Go program reaches the same data by
+embedding the server; see [Embedding](engineering.md#embedding).
+
+| Capability | REST | Embedded Go call |
+|---|---|---|
+| Latest snapshot | `GET /api/snapshot` | `(*monitor.Monitor).Snapshot` |
+| Node summary | `GET /api/summary` | `fleet.LocalSummary` |
+| Snapshot for history | `GET /api/snapshot/history` | `fleet.HistorySnapshot` |
+| Snapshot stream | `GET /api/events` | `(*monitor.Monitor).Subscribe` |
+| Delta stream | `GET /api/events?deltas=1` | `(*server.DeltaStream).Run` |
+| Polling interval | `GET`, `POST /api/interval` | `(*monitor.Monitor).Interval`, `SetInterval` |
+| Fleet view | `GET /api/fleet` | `(*fleet.Poller).View` |
+| Fleet roll-up | `GET /api/fleet/rollup` | `(*fleet.Poller).Rollup` |
+| Fleet index for a parent | `GET /api/fleet/subtree` | `(*fleet.Poller).Subtree` |
+| Named fleet nodes | `GET /api/fleet/nodes` | `(*fleet.Poller).Nodes` |
+| One node's snapshot | `GET /api/fleet/{name}/snapshot` | `(*fleet.Poller).PeerSnapshot` |
+| One node's settings | `GET /api/fleet/{name}/config` | `(*fleet.Poller).PeerConfig` |
+| This node's settings | `GET /api/config` | `(*config.Manager).View` |
+| History catalog | `GET /api/history/metrics` | `prom.Catalog` (`prometheus` build tag) |
+| History range | `GET /api/history` | `(*prom.Querier).QueryRange` (`prometheus` build tag) |
+| Build | `GET /api/version` | none |
+| Prometheus exposition | `GET /metrics` | `metrics.Write` |
+| Liveness, readiness | `GET /healthz`, `GET /readyz` | none |
+| Dashboard | `GET /` | `server.Config.Assets` |
+
+There is no gRPC, QUIC, MCP or Unix socket form of any of these.
+
+## Conventions
+
+- **Paths carry no version.** Routes are `/api/...`. Fields are added to a
+  response without notice, so a client ignores a field it does not know.
+- **Success** is `200 OK`. JSON bodies are `application/json`; `/metrics`, the
+  probes and the status line are `text/plain`.
+- **Errors** are one line of plain text (`text/plain; charset=utf-8`), not
+  JSON. Branch on the status code; the text is for a person.
+- **Methods.** A `GET` route also answers `HEAD`. A path that exists under
+  another method is `405 Method Not Allowed` with an `Allow` header.
+- **Access** is decided by the bind address or by a proxy in front; see
+  [access control](architecture.md#a-word-on-access-control).
+- **Paging** applies to `GET /api/fleet` alone.
+
+| Status | Sent when |
+|---|---|
+| `400` | A parameter, body or ancestry header is malformed or out of range |
+| `404` | The node is not in the fleet, or there is no fleet |
+| `409` | Two nodes in the fleet tree carry the name asked for |
+| `500` | `GET /api/events` only: the connection cannot stream |
+| `502` | A peer or the time-series database could not be read |
+| `503` | There is no snapshot to serve, the server is not ready, or a reload moved the node during the request |
+| `508` | A request between aggregators has looped or is too deep |
 
 **Lists are never `null`.** Every array field in every JSON response and
 stream frame is `[]` when there is nothing in it — a host with no GPUs sends
 `"gpus": []`, an NPU with no engines `"engines": []`, a standalone node's fleet
-view `"nodes": []`. An empty list and "none" mean the same thing; the
-distinction is deliberately not made (#151). See
-[the types reference](../types/reference.md#lists-are-never-null) for how this
+view `"nodes": []`. An empty list and "none" mean the same thing. See
+[the types reference](../types/engineering.md#lists-are-never-null) for how this
 is enforced.
 
 ## GET /api/snapshot
@@ -28,13 +80,15 @@ The most recent snapshot, as JSON.
     "cpu_summary": { ... },
     "cpus": [ ... ],
     "gpus": [ ... ],
+    "npus": [ ... ],
     "memory": { ... },
     "disks": [ ... ],
+    "drive_slots": [ ... ],
     "networks": [ ... ],
     "load_avg": { ... },
     "processes": { ... },
     "sensors": { ... },
-    "virt": { ... },
+    "virtualization": { ... },
     "version": "0.2.0-alpha",
     "git_commit": "a46f6cf",
     "build_date": "2026-09-05T03:26:50Z",
@@ -47,10 +101,9 @@ The most recent snapshot, as JSON.
 was cut from. All three are the same values `GET /api/version` reports, and the
 last two are the only ones that identify a build: the release string changes
 only when a release is cut, so every build between two releases carries the
-same one and it cannot tell them apart. They were added in an additive change — a client that does not read them
-is unaffected — and they are omitted entirely by a node that does not state its
-build, which is what a binary built without the release `-ldflags` does. An
-absent commit means the node said nothing, never that it agrees with yours.
+same one. On a node that does not state its build, `version` is `""` and the
+other two are omitted: an absent commit means the node said nothing, never that
+it agrees with yours.
 
 `memory.available_bytes`, `memory.used_bytes` and `memory.used_percent` count
 the ZFS ARC above its floor as available on a host that has one; the kernel's
@@ -60,12 +113,12 @@ are additive and omitted entirely on a host without ZFS. `memory.breakdown` is
 total RAM as five segments that sum to `memory.total_bytes`
 (`applications_bytes`, `arc_bytes` only with an ARC, `page_cache_bytes`,
 `slab_reclaimable_bytes`, `free_bytes`); it is additive and absent from an
-older node — see [MemoryInfo](../types/reference.md#memoryinfo).
+older node — see [MemoryInfo](../types/engineering.md#memoryinfo).
 
 `node_name` is the name this node writes its history under — the Prometheus
 `instance` label, which is its `fleet.local_name` or, unset, its hostname. An
 aggregator compares it with the name it holds for the node and reports the
-result as `name_match` in `GET /api/fleet` (#162). A reload of
+result as `name_match` in `GET /api/fleet`. A reload of
 `fleet.local_name` restamps the published snapshot, so every path reports the
 new name at once, as the exporter's label does. It is additive and omitted by a
 node that predates it.
@@ -76,24 +129,23 @@ whether the server is `sysmon serve` or embedded as a library; see
 
 `503 Service Unavailable` means there is no snapshot to serve. The status is
 the same for both reasons a client can see it — a client can act on neither
-differently, so it retries either way — but the plain-text body now names
-which one it is:
+differently, so it retries either way — and the plain-text body names which
+one it is:
 
 | Body                                       | What it means                                                              |
 | ------------------------------------------ | -------------------------------------------------------------------------- |
 | `monitor has not collected a snapshot yet` | The poll loop is running and its first collection has not finished. Ordinary on the way up, and it will not be long. |
 | `monitor is not running`                   | Nothing is collecting and nothing has been collected.                       |
 
-The status code is the same for both (#33); the body text is not a value to
-branch on.
+The body text is not a value to branch on.
 
-Field-by-field detail is in the [types reference](../types/reference.md).
+Field-by-field detail is in the [types reference](../types/engineering.md).
 
 ## GET /api/summary
 
 This node's `NodeSummary`: its own figures for a fleet view, about a kilobyte.
 Every node serves it, because any node can be a peer. An aggregator polls it
-instead of `/api/snapshot` (#76).
+instead of `/api/snapshot`.
 
 `200 OK`, `Content-Type: application/json`:
 
@@ -142,9 +194,15 @@ instead of `/api/snapshot` (#76).
     "power_w": 315,
     "power_reported": true,
     "net_rx_rate": 31457280,
-    "net_tx_rate": 15728640
+    "net_tx_rate": 15728640,
+    "net_reported": true
 }
 ```
+
+A node with peers adds two fields: `instance_id`, a random ID taken at start,
+and `aggregates`, how many nodes its fleet view covers besides itself. A parent
+aggregator uses them to recognise a child aggregator. Both are absent on a node
+with no peers.
 
 - `collection_interval_ms` is the interval the node's monitor actually collects
   at, the cadence its snapshot timestamps advance by. `0` means unknown: an
@@ -152,7 +210,7 @@ instead of `/api/snapshot` (#76).
   whole snapshot. It is never assumed.
 - `node_name` is the name the node writes its history under, the same value
   as in its snapshot. An aggregator compares it with the name it holds for the
-  node and reports `name_match` in `/api/fleet` (#162). Omitted by a node that
+  node and reports `name_match` in `/api/fleet`. Omitted by a node that
   predates it.
 - `alerts` holds only the warning and critical alerts, the ones that set the
   node's state.
@@ -161,7 +219,7 @@ instead of `/api/snapshot` (#76).
   unreadable `/proc/stat`, or a peer too old to report `usage_available`. The
   figure is then unknown, not zero, and the dashboard shows a dash.
 - `swap_in_rate` and `swap_out_rate` are bytes per second paged over the
-  node's last collection interval, from its two latest readings (#134).
+  node's last collection interval, from its two latest readings.
   `swap_rate_available` is false when the rate could not be measured:
   unreadable counters, no previous reading yet, or counters that went
   backwards. The rates are then unknown, not zero.
@@ -180,19 +238,19 @@ instead of `/api/snapshot` (#76).
   samples). Its `power_w`
   of 0 then means nothing.
 - The capacity figures are absolute, where the percentages are relative: what
-  a scheduler needs to place work (#239). `cpu_count` is logical cores and
+  a scheduler needs to place work. `cpu_count` is logical cores and
   `load_1`/`load_5`/`load_15` the raw load averages. `memory_total_bytes` and
   `memory_available_bytes` are RAM and the part available without swapping.
   On a ZFS host the available part includes the ARC above its floor, which
   ZFS gives back under pressure (the node's `memory.available_bytes`; see
-  [MemoryInfo](../types/reference.md#memoryinfo)).
+  [MemoryInfo](../types/engineering.md#memoryinfo)).
   `cpu_count` or `memory_total_bytes` of 0 is unknown, and so are the loads
   beside a `cpu_count` of 0.
 - `disk_free_bytes` and `disk_total_bytes` are the filesystem holding the
   container runtime's data root, or `/` on a node with no runtime;
   `disk_free_path` names the path measured (the snapshot's
   `virtualization.runtime_disk`). **An empty `disk_free_path` is unknown**, never
-  a full disk. `worst_disk_percent` is unchanged and may describe another
+  a full disk. `worst_disk_percent` may describe another
   filesystem.
 - `containers_running`, `container_cpu_cores` (summed percent-of-one-core, so
   `2` is two cores) and `container_memory_bytes` cover the containers with
@@ -224,7 +282,7 @@ a fifth of the whole snapshot.
 The fleet view: `{enabled, nodes, page, self, rollup}`. `enabled` is false on a
 node with no peers, and then there is no page, no `self` and no roll-up.
 
-`nodes` is **one page** of the fleet, in name order (#15):
+`nodes` is **one page** of the fleet, in name order:
 
 | Parameter | Meaning | Absent |
 |---|---|---|
@@ -238,7 +296,7 @@ as applied, how many nodes matched it across every page, and how many the
 fleet has. An offset past the last match is an empty page, not an error: a
 node leaving the fleet can shrink the list under a client already on its last
 page, and `matched` tells it where the end now is. A malformed parameter —
-not an integer, below its minimum, given twice, or a `q` that is not UTF-8 —
+not an integer, below its minimum, given twice, or a `q` or `anchor` that is not UTF-8 —
 is `400 Bad Request` naming the parameter, on a standalone node too. So is a
 query string that does not parse at all (`limit=25;offset=0`): it is refused
 whole rather than having the bad pair dropped and the rest answered unbounded.
@@ -246,8 +304,7 @@ whole rather than having the bad pair dropped and the rest answered unbounded.
 The order is the node order in `pkg/fleet/order.go`, a total order, so pages
 are contiguous runs of one list: walking them by `offset` visits every
 matching node exactly once. With no parameters the response is the whole
-fleet, as before paging existed. The dashboard always asks for a page: at ten
-thousand busy nodes the whole list is about 9 MB, a page of 25 about 25 KB.
+fleet. The dashboard always asks for a page.
 
 `self` is the node serving the view, whatever the page — the build every
 node's `build_match` was compared with.
@@ -263,17 +320,15 @@ interval, or the database's lookback is not known yet); the card shows the
 last two. `reason` is worded from durations alone and names no address. It is
 carried on every page a node appears on.
 
-A reachable node also carries `headroom` (#239): `{target, cpu_cores_free_at_target,
+A reachable node also carries `headroom`: `{target, cpu_cores_free_at_target,
 cpu_reported, memory_bytes_free, memory_reported}`, its spare capacity at this
 aggregator's `fleet.headroom_target`. It is computed here, not by the node,
 because the target is the aggregator's policy, and a subtree node is restated at
 this aggregator's target. `headroom` is absent for an unreachable node and for
 one where neither half could be computed; each half's `*_reported` says whether
-it was. See [Capacity and headroom](alerting-fleet-config.md#capacity-and-headroom).
+it was. See [Capacity and headroom](../fleet/architecture.md#capacity-and-headroom).
 
-**No field carries a peer's URL or address** (#120). The endpoint has no
-authentication of its own, and a peer's URL is its scheme, address and port on
-the internal network. A node is addressed by `name` everywhere, including
+**No field carries a peer's URL or address.** A node is addressed by `name` everywhere, including
 `/api/fleet/{name}/...`; the URL stays in the aggregator's configuration and
 poller. A peer's `error` is worded without the address too: `fleet: request to
 peer node-a failed: connection refused`, not the transport's `Get
@@ -293,10 +348,9 @@ With any of `q`, `offset` or `limit` its per-node lists are bounded — at most
 five nodes needing attention, five build groups and five names in each — so
 its size does not grow with the fleet; the counts beside them are whole. A
 request with no parameters is already the size of the fleet and gets the
-lists whole, which is also what a consumer written before paging reads. Every field is described in
-[the fleet section](alerting-fleet-config.md#fleet).
+lists whole. Every field is described in [the fleet page](../fleet/architecture.md).
 
-On an aggregator with child aggregators (#190) the view is the whole tree. A
+On an aggregator with child aggregators the view is the whole tree. A
 node of a child's subtree carries `via`, the child it is reached through; the
 roll-up adds `subtree_errors` (children whose subtrees are not composed) and
 `name_conflicts` (nodes sharing a name with another), and a node may carry
@@ -306,7 +360,7 @@ nodes are fetched from their children on request, reused for the poll
 interval. A request with no parameters fetches nothing from the children: its
 subtree nodes, and any beyond the 250 a view fetches, carry `source: "index"`,
 with their state known and their figures absent. See
-[Hierarchical aggregation](alerting-fleet-config.md#hierarchical-aggregation).
+[Hierarchical aggregation](../fleet/architecture.md#hierarchical-aggregation).
 
 ## GET /api/fleet/rollup
 
@@ -316,13 +370,15 @@ to roll up.
 
 ## GET /api/fleet/subtree
 
-What a parent aggregator polls from this one each cycle (#190):
-`{nodes, rollup}`. `nodes` is an index of every node in this fleet, this node
-included: `{name, hostname, status, reachable, age_seconds, depth,
-name_conflict, reasons, commit}`, with `depth` 0 for this node and 1 for its
-own peers. `rollup`
-is the roll-up in the form a parent composes: every build group is kept, each
-naming at most five nodes, so groups sum exactly across children. `404` on a
+What a parent aggregator polls from this one each cycle:
+`{nodes, aggregators, rollup}`. `nodes` is an index of every node in this
+fleet, this node included: `{name, hostname, status, reachable, age_seconds,
+depth, name_conflict, reasons, commit}`, with `depth` 0 for this node and 1 for
+its own peers. `aggregators` is the instance IDs of every aggregator at or
+below this one, this one first. `rollup` is the roll-up in the form a parent
+composes: every build group is kept, each naming at most five nodes, so groups
+sum exactly across children. A parent refuses a roll-up with more than 256
+build groups. `404` on a
 node with no peers: it is a leaf, and its summary's `aggregates` is 0.
 
 ## GET /api/fleet/nodes
@@ -346,7 +402,7 @@ longer than four is refused with `508` and `depth`. A malformed chain is
 with a valid chain; a browser's is ignored. A relayed history range is
 decoded and re-served as this node's JSON; a child's error comes back as its
 status (400, 404 or 409, otherwise 502) and never its body. See
-[Hierarchical aggregation](alerting-fleet-config.md#hierarchical-aggregation).
+[Hierarchical aggregation](../fleet/architecture.md#hierarchical-aggregation).
 
 ## GET /api/fleet/{name}/snapshot
 
@@ -358,7 +414,7 @@ its first collection. `502` means a peer that cannot be read and never has
 been, or that did not answer within the response's write budget. `503` means
 a reload moved the node while its snapshot was being fetched; ask again. An
 error body names the node, never its address, as in `GET /api/fleet`. For a
-node of a child aggregator's subtree (#190) the drill-in is routed to that
+node of a child aggregator's subtree the drill-in is routed to that
 child, and its envelope comes back as the child built it. `409` means two
 nodes in the fleet tree carry the name, and neither is routed to.
 
@@ -370,9 +426,9 @@ For a peer the aggregator fetches the peer's `GET /api/config` and relays it
 with the peer's topology withheld: `server.addr`, the peer's bind address, is
 reported as `(configured)`, and so is anything an older build still sends
 verbatim — certificate paths, Prometheus addresses, the config file's path,
-peer URLs. A peer entry keyed by a URL (a build older than #37) is re-keyed
-`fleet.peers.(unnamed N)`. See
-[What the settings view withholds](alerting-fleet-config.md#what-the-settings-view-withholds).
+peer URLs. A peer entry keyed by a URL, as an older build sends it, is
+re-keyed `fleet.peers.(unnamed N)`. See
+[What the settings view withholds](../configuration/user.md#what-the-settings-view-withholds).
 `502` means the peer could not be read; the body names it without its address.
 A subtree node's settings are routed to its child aggregator and withheld again
 here; `404` is a name not in the fleet, `409` a name in conflict.
@@ -380,8 +436,9 @@ here; `404` is a name not in the fleet, `409` a name in conflict.
 ## GET /
 
 Serves the dashboard when frontend assets are embedded. Without them you get
-`200 OK` and the plain text `go-sysmon is running`. It says nothing about the
-collector; probe `/readyz` instead.
+`200 OK` and the plain text `go-sysmon is running`, and so does a `GET` of any
+path no other route matches. It says nothing about the collector; probe
+`/readyz` instead.
 
 ## GET /healthz
 
@@ -404,7 +461,7 @@ Otherwise `503 Service Unavailable` with a one-line reason, for example
 snapshot. The container image's `HEALTHCHECK` and `docker-compose.yml` probe
 this route through `sysmon-server healthcheck`, which finds the address the
 way `serve` does and exits 0 only on a `200`; see
-[the container healthcheck](container.md#healthcheck).
+[the container healthcheck](user.md#healthcheck).
 
 Both probes are plain text with `Cache-Control: no-store`, answer `HEAD`, and
 sit beside the other routes on the server's handler, so an application that
@@ -438,11 +495,14 @@ curl -N -H 'Accept: text/event-stream' http://localhost:8080/api/events
 |--------------------|----------------------------------------------------------|
 | `retry: 3000`      | Reconnect delay hint, sent once before anything else      |
 | `event: snapshot`  | A JSON `types.Snapshot`, same schema as `/api/snapshot`   |
-| `event: bye`       | The monitor stopped; stop reconnecting                    |
+| `event: bye`       | The monitor stopped; stop reconnecting. The data is the JSON string `"monitor stopped"` |
 | `: keepalive`      | A comment every 30s so idle connections are not reaped    |
 
+A client that connects while the monitor is stopped gets `bye` at once. A
+connection the server cannot flush is `500 Internal Server Error`.
+
 The first `snapshot` is the server's cached one, delivered immediately rather
-than at the next poll tick, so a reconnecting client is never blank. After that
+than at the next poll tick, so a reconnecting client is not blank. After that
 there is one per polling interval, plus one whenever a reload renames the node:
 that frame repeats the current reading — same `timestamp`, same values — with
 the new `node_name`. A client that keeps history should add one point per
@@ -473,13 +533,11 @@ data arrives.
 
 `GET /api/events?deltas=1` sends what changed instead of a whole snapshot: a
 `full` frame on connection and after any gap, `delta` frames in between, each
-carrying a monotonic `seq`. It is a saving of roughly 4–7x on the wire.
+carrying a monotonic `seq`. `deltas=true` and `deltas=yes` do the same. Without
+the parameter the stream carries `snapshot` events, each a whole snapshot.
 
-Without the parameter the stream is exactly what it was — `snapshot` events
-carrying the bare snapshot — so an existing client needs no change.
-
-The format, the resync rules and the measurements are in
-[delta-streaming.md](delta-streaming.md).
+The format and the resync rules are in
+[Delta streaming](architecture.md#delta-streaming).
 
 ## GET /api/interval
 
@@ -491,10 +549,10 @@ The monitor's current polling interval.
 { "interval_ms": 1000, "fleet_interval_ms": 1000 }
 ```
 
-`fleet_interval_ms` is the cadence peers are refreshed at, after the floor and
-the configuration are resolved. It is omitted when the server has no fleet
-poller, which is only the case for an application embedding `pkg/server`
-without one: `sysmon serve` always runs one, peers or not.
+`fleet_interval_ms` is the cadence peers are refreshed at: the interval in force,
+after the one-second floor, plus the time the last refresh took. It is omitted
+when the server has no fleet poller, which is only the case for an application
+embedding `pkg/server` without one: `sysmon serve` always runs one, peers or not.
 
 ## POST /api/interval
 
@@ -512,9 +570,9 @@ is not JSON or is over 1 KiB. The response echoes the intervals now in force.
 
 `scope` says which poller the value is for. Empty or `"local"` is this node's
 own monitor. `"fleet"` is the peer refresh cadence, which is floored at one
-second: a request for 500ms is answered `"fleet_interval_ms": 1000`, the
-cadence actually in force. `"fleet"` on a server with no fleet poller, and any
-other scope, is `400`.
+second: a request for 500ms is answered with a `fleet_interval_ms` of 1000 plus
+the time the last refresh took, the cadence actually in force. `"fleet"` on a
+server with no fleet poller, and any other scope, is `400`.
 
 ```bash
 curl -X POST http://localhost:8080/api/interval \
@@ -575,7 +633,7 @@ reboot as a counter reset rather than a drop.
 **Bytes, from each node's own page size.** The kernel counts pages, and a page
 is 4 KiB on x86 but 16 or 64 KiB on some arm64 kernels, so every node exports
 its own as `sysmon_memory_page_size_bytes` and the rate is multiplied by it. A
-node that does not export it — a peer running a build from before it existed —
+node that does not export it — an older peer —
 matches nothing, and its swap charts are empty rather than scaled by a guess.
 The two are matched on every label, not `on(instance)`: the gauge is written
 with exactly the counter's labels, and joining on instance alone turns
@@ -604,7 +662,7 @@ before it later than `t - 2*gap`. A whole number of seconds is written as `Ns`,
 anything else as milliseconds, rounded up.
 
 **The gap is measured, not configured.** Samples are written once per real
-collection, at the collection's time (#173), so how far apart they are depends
+collection, at the collection's time, so how far apart they are depends
 on who wrote them and how often that node was collecting — this node's
 exporter, the fleet poller relaying a peer, a peer's own exporter, a dashboard
 interval changed halfway through the range — none of which the node drawing the
@@ -633,7 +691,7 @@ A hole longer than the database's query lookback — which shows as a point with
 no value — is the node being absent —
 down, or not recording — which is how the database treats it for every chart,
 gauges included. A node writing history is refused any cadence slower than that
-(see the Prometheus section of the configuration guide), so its regular gaps are
+(see [Prometheus metrics](../prometheus-metrics/user.md)), so its regular gaps are
 always shorter. An outage is not measured across — sizing every window in the
 chart from it would smear the whole range flat — though a window still spans a
 hole shorter than itself, as any `rate()` does: the samples either side are
@@ -679,10 +737,10 @@ Answers one metric over one date range, for one node.
 | Parameter | Meaning |
 |-----------|---------|
 | `metric`  | A key from `/api/history/metrics`. Required; anything else is a 400. |
-| `node`    | The node to read, matching its fleet name. Defaults to this node. Must be this node or one of its configured peers. |
+| `node`    | The node to read, matching its fleet name. Defaults to this node. Must be this node, one of its configured peers, or a node of a child aggregator's subtree. |
 | `start`   | Unix milliseconds. Defaults to an hour before `end`. |
 | `end`     | Unix milliseconds. Defaults to now. |
-| `step`    | Milliseconds. Defaults to a resolution chosen for the window. |
+| `step`    | Milliseconds. Defaults to a resolution chosen for the window, as does 0 or a negative value. |
 
 A millisecond value is refused, not converted, when its nanoseconds do not fit a
 64-bit integer: `start`, `end` and `step` may each be at most 9223372036854
@@ -715,13 +773,11 @@ across the response or the operator's own labelling, and forwarding it would
 publish the fleet's Prometheus configuration to any browser that can reach the
 dashboard.
 
-**The query is built from a fixed catalog, never from the request.** This service
-has no authentication of its own; forwarding an expression would make it an open
-PromQL proxy for the whole time-series database. The node name is validated
-against the node-name rule (`pkg/nodename`) and escaped as well, **and** checked against this
-node's name and its configured peers: a whole fleet writes into one Prometheus,
-so a merely well-formed name would let anyone reaching one dashboard read the
-history of every machine in the database.
+**The query is built from a fixed catalog, never from the request.** `metric`
+selects a catalog entry. `node` is validated against the node-name rule
+(`pkg/nodename`), escaped, and must be this node or a node of its fleet. A
+node of a child aggregator's subtree is recorded by that child, so the request
+is relayed to it.
 
 A 502 says only that Prometheus could not be read. The address of the fleet's
 time-series database, and whatever it replied, stay in the server log — the same
@@ -733,18 +789,77 @@ Status codes:
 |------|---------|
 | 200  | Answered. An empty `series` is a real answer: the node has no data for that window. |
 | 400  | Unknown metric, a node this dashboard does not serve, or a window it will not serve — a `start`, `end` or `step` that is not an integer or is out of range, an end at or before the start, more than 90 days, a step needing over 11,000 points (counted inclusively: a sample at the start, at every step, and at the end), or, for a counter, a range plus rate window longer than 90 days. |
-| 502  | Prometheus could not be reached, or refused the query. The dashboard reached go-sysmon; go-sysmon did not reach Prometheus. The detail is in the server log, not the response. |
+| 404  | Relayed: the child aggregator answered `404`. |
+| 409  | Two nodes in the fleet tree carry the name in `node`, here or at the child. |
+| 502  | Prometheus could not be reached, or refused the query, or does not publish the lookback a counter needs; or the child aggregator could not be read. The detail is in the server log, not the response. |
+| 508  | The request came through a chain of aggregators that loops or is too deep; see [Between aggregators](#between-aggregators). |
+
+A node with no `prometheus.query_url`, and a build without the `prometheus`
+tag, answers `200` with `"enabled": false` for its own history whatever the
+parameters.
+
+## GET /api/config
+
+This node's effective settings and where each came from. Read-only: settings
+change on disk and are picked up by a reload.
+
+`200 OK`, `Content-Type: application/json`:
+
+```json
+{
+    "config_file": "(configured)",
+    "entries": [
+        {"section": "server", "key": "server.interval_ms", "value": "1000", "source": "default"},
+        {"section": "server", "key": "server.tls_key", "value": "(not set)", "source": "default"},
+        {"section": "fleet", "key": "fleet.peers.node-b", "value": "(configured)", "source": "config file"}
+    ]
+}
+```
+
+- `config_file` is `(configured)` when a file was loaded and `(not set)` when
+  none was, never its path.
+- `value` is always a string. File paths, URLs, the BMC user name and the
+  trusted proxies read `(configured)` or `(not set)`; see
+  [What the settings view withholds](../configuration/user.md#what-the-settings-view-withholds).
+- `source` is `default`, `config file`, `env`, `flag` or `runtime`.
+  `server.interval_ms` reads `runtime`, with the interval in force, while
+  `POST /api/interval` has it at a value other than the configured one.
+- There is one `fleet.peers.<name>` entry per configured peer, in name order,
+  after the other keys.
+- A server embedded without a `config.Manager` answers an empty view:
+  `{"config_file": "", "entries": []}`.
+
+## GET /api/version
+
+The build this node runs.
+
+`200 OK`, `Content-Type: application/json`:
+
+```json
+{ "version": "0.3.7-alpha", "git_commit": "a46f6cf", "build_date": "2026-09-05T03:26:50Z" }
+```
+
+A value the build does not state is `dev` for `version` and `unknown` for
+`git_commit` and `build_date`. A snapshot from a server embedded without build
+fields has an empty `version` and omits the other two instead.
+
+## GET /metrics
+
+The latest snapshot in the Prometheus text exposition format,
+`Content-Type: text/plain; version=0.0.4; charset=utf-8`. Every build serves
+it. The series are the ones the remote-write exporter pushes; they are listed in
+[Prometheus metrics](../prometheus-metrics/user.md). A build with the `prometheus` tag adds
+the exporter's health, as `sysmon_remote_write_*`, while it is pushing.
+
+`503 Service Unavailable` with `no snapshot available` before the first
+collection.
 
 ## Origins
 
 The event stream is an ordinary HTTP response, so it is subject to the browser's
 same-origin policy: a page on another origin cannot read it without CORS headers,
-and the server sends none. This is a deliberate difference from the WebSocket
-endpoint it replaced, whose handshake bypassed the same-origin policy entirely.
-
-That is not authentication. Anything that can route to the port and is not a
-browser can still read everything. See the note on access control in
-[server/architecture.md](architecture.md).
+and the server sends none. The same-origin policy binds browsers only; see
+[access control](architecture.md#a-word-on-access-control).
 
 ## Security headers
 
@@ -773,7 +888,7 @@ not sent over plain HTTP, because browsers ignore it there (RFC 6797 §8.1).
 Behind a reverse proxy that terminates TLS the request reaching go-sysmon is
 plain HTTP, so the proxy has to send it, unless the proxy is listed in
 `server.trusted_proxies` and reports that the client used HTTPS; see
-[deployment.md](deployment.md#trusted-proxies).
+[Trusted proxies](user.md#trusted-proxies).
 
 A dashboard framed inside another application, or served under a different
 policy, changes these through `Config.SecurityHeaders`; see

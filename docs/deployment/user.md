@@ -1,6 +1,6 @@
 # Deploying sysmon to a server
 
-> **Status: NORMATIVE** · Scope: installing and operating a deployed instance · Last verified: 2026-08-19
+> **Status: NORMATIVE** · Scope: installing and operating a deployed instance · Last verified: 2026-12-23
 > Conflicts with this document are defects. Fix them here first.
 
 One command puts the sysmon dashboard on a Linux server as a supervised service
@@ -22,7 +22,7 @@ That is the whole list. No container runtime, no Go, no Node, no package
 repository, and no outbound network access.
 
 **On the machine you deploy from you need** the build prerequisites in
-[../server/deployment.md](../server/deployment.md) — Go, Node and the C
+[Deployment](../server/user.md#deployment) — Go, Node and the C
 toolchain — because the deploy builds the binary before it ships it.
 
 **One more thing, and it is the one that bites:** the binary is dynamically
@@ -64,22 +64,23 @@ Expect roughly this, ending in a summary:
 Then open `http://metrics.example.com:8081/`.
 
 The last section, "what this host can see", runs `sysmon-server doctor` on the
-target and lists anything that host cannot report. Read it — it is how you find
-out that a metric is missing because of the machine rather than because it is
-genuinely zero.
+target and lists what cannot be read there. It runs as your SSH account, which
+has fewer privileges than the service, so a SMART or memory-module line can say
+"unreadable" while the dashboard shows the data. Go by the dashboard for those
+two.
 
 ## Before you expose it
 
-**The dashboard has no login.** It shows the hostname, every running process
-with its full command line, disk serial numbers, mounted filesystems and the
-network layout. Anything that can reach the port sees all of it, and command
-lines regularly contain things that were never meant to be read by strangers.
+**Anyone who can reach the port can read the dashboard.** It shows the hostname,
+every running process with its full command line, disk serial numbers, mounted
+filesystems and the network layout. Command lines regularly contain things that
+were never meant to be read by strangers.
 
 The shipped default listens on **every interface**. On any network you do not
 control, change that. On the target:
 
 ```bash
-sudo nano /etc/go-sysmon/sysmon.env      # set SYSMON_ADDR=10.0.0.5:8081
+sudo nano /etc/go-sysmon/sysmon.env      # set SYSMON_ADDR=192.0.2.5:8081
 sudo systemctl restart go-sysmon.service
 ```
 
@@ -88,6 +89,32 @@ Or bind loopback only and put an authenticating reverse proxy in front:
 ```
 SYSMON_ADDR=127.0.0.1:8081
 ```
+
+TLS encrypts the traffic but does not decide who may read it, so it replaces
+neither of these.
+
+## Serving over HTTPS
+
+The server can hold the certificate itself. Put both files where the `sysmon`
+account can read them, outside `/home`, and name them in
+`/etc/go-sysmon/sysmon.yaml` on the target:
+
+```yaml
+server:
+  tls_cert: /etc/go-sysmon/tls/sysmon.crt
+  tls_key: /etc/go-sysmon/tls/sysmon.key
+```
+
+```bash
+sudo systemctl restart go-sysmon.service
+```
+
+Set both or neither. The files are read at startup, so a renewed certificate
+needs a restart. The deploy's own dashboard check uses plain HTTP, so on later
+deploys it prints a note that the dashboard did not answer.
+
+To terminate TLS in a proxy instead, see
+[the server's deployment guide](../server/user.md#deployment).
 
 ## Choosing the port
 
@@ -115,8 +142,15 @@ overwrite it. Change it there and restart.
 
 ## Changing settings
 
-Everything tunable lives in `/etc/go-sysmon/sysmon.env` on the target. Redeploys
-never touch it.
+Two files on the target hold the settings, and redeploys touch neither once it
+exists:
+
+| File | Holds | Created by |
+|---|---|---|
+| `/etc/go-sysmon/sysmon.env` | Listen address, poll interval, log level | The first deploy |
+| `/etc/go-sysmon/sysmon.yaml` | TLS files, [alerts](../alerts/user.md), [fleet](../fleet/architecture.md), [Prometheus](../prometheus-metrics/user.md) and [BMC](../collector/architecture.md#drive-slots) | You, starting from `deploy/sysmon.yaml.example` |
+
+### sysmon.env
 
 | Setting | Default | What it does |
 |---|---|---|
@@ -129,11 +163,21 @@ sudo nano /etc/go-sysmon/sysmon.env
 sudo systemctl restart go-sysmon.service
 ```
 
-**On the interval:** CPU cost is very nearly linear in the poll rate. On a slow
-4-thread machine, 1000 ms cost 16% of one core where 2000 ms cost about 8% and
-5000 ms about 4%. Memory did not move. 2000 is shipped because a metrics
-dashboard gains far less from sub-second resolution than a shared host loses.
-Drop it to 1000 on a machine with cores to spare.
+**On the interval:** CPU cost is roughly linear in the poll rate, and memory is
+not affected by it. A dashboard gains little from sub-second resolution, so 2000
+suits a shared host. Drop it to 1000 on a machine with cores to spare.
+
+### sysmon.yaml
+
+```bash
+sudo systemctl reload go-sysmon.service
+```
+
+A reload applies alert, fleet and Prometheus changes without a restart. The TLS
+files and the BMC settings need a restart. The service passes the listen address
+and the interval from `sysmon.env` as flags, and flags win, so `server.addr` and
+`server.interval_ms` in `sysmon.yaml` have no effect here. Every key is in the
+[configuration reference](../configuration/user.md).
 
 ## Updating
 
@@ -143,9 +187,9 @@ Run the same command again. It is safe to repeat as often as you like.
 make deploy HOST=metrics.example.com
 ```
 
-Your `sysmon.env` survives. The binary is replaced and the service restarted; if
-the unit itself has not changed, systemd is not even reloaded. There is no data
-to migrate, because sysmon stores none.
+Your `sysmon.env` and `sysmon.yaml` survive. The binary is replaced and the
+service restarted; if the unit itself has not changed, systemd is not even
+reloaded. There is no data to migrate, because sysmon stores none.
 
 ## Day-to-day
 
@@ -154,15 +198,14 @@ systemctl status go-sysmon.service            # is it up, and what is it using
 journalctl -u go-sysmon.service -f            # follow the log
 journalctl -u go-sysmon.service -p warning    # just the problems
 sudo systemctl restart go-sysmon.service      # after editing sysmon.env
-/usr/local/bin/sysmon-server doctor           # what can this host see
+/usr/local/bin/sysmon-server doctor           # what your account can see
 ```
 
 A healthy service logs a handful of lines at startup and then nothing. If the
 journal is filling up, that is a bug worth reporting, not something to configure
 around.
 
-`systemctl status` includes the memory and CPU the service is actually using.
-Expect around 15–20 MB and a few percent of one core.
+`systemctl status` includes the memory and CPU the service is using.
 
 ## What is not installed
 
@@ -179,9 +222,9 @@ account, one binary, one config directory and one unit, and touches nothing else
 
 ## Troubleshooting
 
-**`cannot ssh to <host>`** — the deploy uses `BatchMode=yes`, so this is always a
-key-authentication failure and never a missed password prompt. Check with
-`ssh -v <host> true`. A server offering only keyboard-interactive has public-key
+**`cannot ssh to <host>`** — the host did not resolve or answer, or it refused your
+key. The deploy uses `BatchMode=yes`, so it is never a missed password prompt.
+Check with `ssh -v <user>@<host> true`. A server offering only keyboard-interactive has public-key
 auth turned off.
 
 **`<host> has glibc X but the binary needs Y`** — your build host is newer than
@@ -210,18 +253,31 @@ sudo -u sysmon /usr/local/bin/sysmon-server overview
 If the second shows data the first does not, the sandbox is the difference — see
 [architecture.md](architecture.md), "The `/proc` hardening trap".
 
-**`SMART / disk health unavailable`** — the service runs unprivileged and cannot
-open the disk device. Check whether privilege would even help before granting
-any, by running `sudo /usr/local/bin/sysmon-server doctor` on that host: on many
-drives the SMART ioctl fails for root too, and then there is nothing to grant.
+**A disk's SMART status is `unreadable`** — the service already runs with the
+`disk` group and the access NVMe and MegaRAID drives need. Ask it for its
+reason, which names the cause:
 
-**`image inventory unavailable`** — expected on a host with no container
-runtime. Nothing is wrong.
+```bash
+curl -s http://127.0.0.1:8081/api/snapshot | grep -o '"smart_reason": *"[^"][^"]*"' | sort | uniq -c
+```
 
-**DIMM manufacturer and part numbers are blank** — the SMBIOS table is
-root-only, and the service account cannot read it. See
-[architecture.md](architecture.md), "Privileges"; on most boards the fields are
-placeholder text anyway.
+- "refused by the kernel": usually a SATA or SAS disk. The kernel accepts the
+  health command for those only with `CAP_SYS_RAWIO`, which the shipped unit
+  leaves out. This is expected; see [Privileges](architecture.md#privileges).
+- "could not be opened" or "absent from this process's /dev": the installed unit
+  differs from the shipped one. Run the deploy again.
+
+`sudo /usr/local/bin/sysmon-server doctor` shows whether root can read SMART on
+that host. When it says that no device reports SMART, there is nothing to
+grant.
+
+**`doctor` marks `image inventory` with ✗** — expected on a host with no
+container runtime. Nothing is wrong.
+
+**DIMM manufacturer and part numbers are blank** — the service can read the module
+table, so the firmware most likely left the fields empty or filled them with
+placeholder text. A virtual machine often has no table at all. Compare with
+`sudo dmidecode -t memory`: if that is blank too, there is nothing to fix.
 
 ## Removing it
 
