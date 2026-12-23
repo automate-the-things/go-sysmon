@@ -4,7 +4,8 @@
 A lockfile written against a private registry installs on that machine and
 nowhere else: CI cannot reach it (#125, #126). Every `resolved` value in
 `packages` must start with https://registry.npmjs.org/. An entry with no
-`resolved` (the root, a link) is fine.
+`resolved` (the root, a link) is fine. The message names each offending
+package and never its URL: a CI log can be public, the registry private.
 
 Usage: python3 -I -B scripts/check-lockfile-registry.py [package-lock.json]
 Standard library only.
@@ -18,7 +19,7 @@ PREFIX = "https://registry.npmjs.org/"
 
 
 def offenders(lock):
-    """Return (package path, resolved) for each entry off the public registry."""
+    """Return the package path of each entry off the public registry."""
     bad = []
     packages = lock.get("packages")
     if not isinstance(packages, dict):
@@ -28,7 +29,7 @@ def offenders(lock):
             continue
         resolved = entry["resolved"]
         if not isinstance(resolved, str) or not resolved.startswith(PREFIX):
-            bad.append((path or "<root>", resolved))
+            bad.append(path or "<root>")
     return bad
 
 
@@ -45,9 +46,8 @@ def main(argv):
               file=sys.stderr)
         return 2
     bad = offenders(lock)
-    for pkg, resolved in bad:
-        print("%s: %s: resolved %r does not start with %s" % (path, pkg, resolved, PREFIX),
-              file=sys.stderr)
+    for pkg in bad:
+        print("%s: %s: resolved does not start with %s" % (path, pkg, PREFIX), file=sys.stderr)
     if bad:
         print("check-lockfile-registry: %d package(s) resolve outside %s" % (len(bad), PREFIX),
               file=sys.stderr)
