@@ -53,7 +53,7 @@ jobs:
     name: Format, Vet & Lint
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           # Full history so the scans below can walk the commits this PR adds,
           # not merely the tree it ends at. Both need it, for the same reason
@@ -156,7 +156,7 @@ jobs:
     # No `needs`: every job starts at once and CI Passed fails closed on any
     # of them (ci-template v1.14/v1.15, #237).
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
 
       - uses: actions/setup-go@v7
         with:
@@ -227,7 +227,7 @@ jobs:
     name: Unit Tests (race)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
 
       - uses: actions/setup-go@v7
         with:
@@ -258,7 +258,7 @@ jobs:
 
       # A failure's diagnostics (#225). docs/testing/ci-artifacts.md says
       # where to download it.
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@v7.0.2
         if: failure()
         with:
           name: unit-test-logs
@@ -266,7 +266,7 @@ jobs:
           retention-days: 7
 
       # A passing run's output (#225, docs/testing/ci-artifacts.md).
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: coverage
           path: coverage.out
@@ -278,7 +278,7 @@ jobs:
     if: (github.event_name != 'pull_request' && github.event_name != 'merge_group') || contains(github.event.pull_request.labels.*.name, 'ci:full')
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
 
       - uses: actions/setup-node@v7
         with:
@@ -295,7 +295,7 @@ jobs:
     name: Build Binaries
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
 
       - uses: actions/setup-go@v7
         with:
@@ -332,7 +332,7 @@ jobs:
           ./bin/sysmon-server doctor || true
 
       # A passing run's output (#225, docs/testing/ci-artifacts.md).
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: binaries
           path: bin/
@@ -346,7 +346,7 @@ jobs:
     # of them (ci-template v1.14/v1.15, #237).
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
 
       - uses: actions/setup-go@v7
         with:
@@ -361,7 +361,7 @@ jobs:
 
       # A failure's diagnostics (#225). docs/testing/ci-artifacts.md says
       # where to download it.
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@v7.0.2
         if: failure()
         with:
           name: fips-test-logs
@@ -375,7 +375,7 @@ jobs:
     # No `needs`: every job starts at once and CI Passed fails closed on any
     # of them (ci-template v1.14/v1.15, #237).
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
 
       - uses: actions/setup-go@v7
         with:
@@ -395,7 +395,7 @@ jobs:
 
       # A failure's diagnostics (#225). docs/testing/ci-artifacts.md says
       # where to download it.
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@v7.0.2
         if: failure()
         with:
           name: integration-test-logs
@@ -409,7 +409,7 @@ jobs:
     # No `needs`: every job starts at once and CI Passed fails closed on any
     # of them (ci-template v1.14/v1.15, #237).
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
 
       - uses: actions/setup-go@v7
         with:
@@ -440,7 +440,7 @@ jobs:
       # retry trace (playwright.config.ts).
       # A failure's diagnostics (#225). docs/testing/ci-artifacts.md says
       # where to download it.
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@v7.0.2
         if: failure()
         with:
           name: playwright-results
@@ -454,7 +454,7 @@ jobs:
     # of them (ci-template v1.14/v1.15, #237).
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
 
       - uses: actions/setup-node@v7
         with:
@@ -485,7 +485,7 @@ jobs:
     # No `needs`: every job starts at once and CI Passed fails closed on any
     # of them (ci-template v1.14/v1.15, #237).
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
 
       - uses: docker/setup-buildx-action@v4
 
