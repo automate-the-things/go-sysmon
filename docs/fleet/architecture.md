@@ -20,13 +20,13 @@ would take the view of the whole fleet down with it, exactly when it is needed.
 
 The settings are in [Configuration](../configuration/user.md#every-key), and the
 packages' exported surface in
-[the server contract](../server/engineering.md#fleet-packages).
+[the fleet contract](engineering.md#exported-surface).
 
 ## Polling and recording
 
 **The aggregator polls summaries, not snapshots.** Every node serves
-`GET /api/summary`: its own figures for the fleet view, about a kilobyte,
-computed from its two latest collections. The aggregator fetches that from each
+`GET /api/summary`: its own figures for the fleet view, computed from its two
+latest collections. The aggregator fetches that from each
 peer every cycle; the fleet view reads neither process lists nor per-CPU
 `flags`, which are most of a snapshot's bytes.
 
@@ -165,7 +165,7 @@ reports whatever it decodes as that peer's authoritative health, so where the
 response came from is a trust decision. A redirect that downgrades `https` to
 `http`, changes host or port, or leaves http/https altogether is refused and the
 poll fails; same-host redirects that keep the request's method are followed, up
-to five hops.
+to four.
 
 To authenticate the peer itself, poll it over `https`; see
 [Peer transport](#peer-transport-https-and-mtls).
@@ -449,15 +449,19 @@ and its parent also polls its `GET /api/fleet/subtree` each cycle.
   carry the same name, both are listed with `name_conflict`, neither can be
   drilled into, configured or charted (`409`), and the roll-up counts them in
   `name_conflicts`. This applies to the aggregator's own name too: a node
-  elsewhere in the tree called the same is a conflict, not a loop.
+  elsewhere in the tree called the same is a conflict, not a loop. Only the
+  aggregator's own settings are still served under that name. Both entries
+  also count in the roll-up's totals, so one machine reached by two paths is
+  counted twice.
 - **Loops are found by identity, not by name.** Each aggregator process has a
   random 128-bit instance ID, created at start and never configured.
-  `/api/summary` carries it as `instance_id`, and every request one aggregator
-  makes of another carries `X-Sysmon-Fleet-Ancestry`: the IDs of the
-  aggregators the request has passed through. A poll carries the chain the
-  aggregator learned from its own parent's latest poll; a relayed drill-in,
-  settings request, history range or page fill carries the chain of the
-  request it relays, and a poll carries the poller's own ID. An aggregator
+  `/api/summary` carries it as `instance_id`. Every poll and nearly every relayed
+  request carries `X-Sysmon-Fleet-Ancestry`: the IDs of the aggregators the
+  request has passed through. A poll carries the poller's own ID alone. A
+  relayed drill-in, settings request, history range or page fill carries the
+  chain of the request it relays, with the relaying aggregator's ID added. The
+  one exception is a request for a direct peer's own settings, which carries no
+  header. An aggregator
   refuses with `508` (`X-Sysmon-Fleet-Refusal: loop`) a request carrying its
   own ID, and (`depth`) one that has passed through more than `MaxTreeDepth`
   (4) aggregators, so no relay can go round a loop.
@@ -482,7 +486,8 @@ and its parent also polls its `GET /api/fleet/subtree` each cycle.
 - A parent whose peer reports the parent's own instance ID, or whose child's
   subtree is deeper than 4 levels, does not compose that subtree. It says why
   in the child's `subtree_error`, counts it in `subtree_errors`, and keeps it
-  refused even if a later read fails.
+  refused even if a later read fails. The child's own card still counts in the
+  roll-up, so an aggregator listed as its own peer is counted twice.
 - **The view is served from polled state.** Search, order, counts, offsets and
   routing come from each child's index: name, hostname, status, age, reasons
   and build for each node. Only the summaries of the nodes on a page are
@@ -494,9 +499,10 @@ and its parent also polls its `GET /api/fleet/subtree` each cycle.
   - at most 8 fetches are in flight;
   - at most 250 subtree summaries are fetched per view.
 
-  A request with no parameters fetches nothing from the children. Its subtree
-  nodes, like any beyond the per-view bound or any a child could not give in
-  time, carry `source: "index"`: their status and age are known, and their
+  A request with no parameters fetches nothing from the children. It shows the
+  summaries already cached within the poll interval. A subtree node without
+  one, like any beyond the per-view bound or any a child could not give in
+  time, carries `source: "index"`: its status and age are known, and its
   figures are absent, not zero. A card's status, reachability and age are
   always the index's, which is what the roll-up is counted from.
 - **Deadlines are passed down the tree.** A request carries
@@ -537,8 +543,9 @@ and its parent also polls its `GET /api/fleet/subtree` each cycle.
   as the type asked for and served as JSON this node writes. A history answer
   must be `application/json` and the range of the node asked about; anything
   else is refused with `502`, as is an answer larger than 8 MiB. A child's
-  error comes back as its status, if that status is one of 400, 404 or 409
-  (otherwise `502`), and never with the child's body or headers.
+  `404` or `409` comes back as that status, and so does a `400` to a history
+  request. A refusal stays `508` and keeps its reason. Any other error is
+  `502`. The child's body is never passed on.
 - **A child's data is validated.** A subtree must meet all of these:
   - exactly one node at depth 0 (the child itself), and every depth between
     0 and 4;

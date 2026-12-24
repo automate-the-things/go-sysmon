@@ -5,8 +5,8 @@
 
 The server has two verbs: `serve`, and `healthcheck`, which probes a running
 `serve`. The other verbs and the global flags are in
-[cli/cli.md](../cli/cli.md); the server-only configuration keys are in
-[engineering.md](engineering.md#configuration).
+[cli/cli.md](../cli/cli.md); the configuration keys are in
+[Configuration](../configuration/user.md#every-key).
 
 ## `sysmon serve`
 
@@ -88,5 +88,6 @@ verify the certificate.
 ### Exit status
 
 `0` when `/readyz` answers `200`. `1` otherwise — not ready (`503`), refused,
-timed out, or a configuration that does not load — with one line on stderr:
-`Error: healthcheck <url>: <reason>`.
+timed out, or a configuration that does not load — with an error on stderr:
+`Error: healthcheck <url>: <reason>`. The URL is absent when the
+configuration does not yield one.

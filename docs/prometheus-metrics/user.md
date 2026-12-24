@@ -8,7 +8,7 @@ build can also push its metrics to a Prometheus and read a past range back into
 the dashboard; see [which builds can](#which-builds-keep-history).
 
 The implementation contract is in
-[the server contract](../server/engineering.md#metrics-packages).
+[engineering](engineering.md).
 
 ## Scrape a node
 
@@ -59,7 +59,7 @@ write export the same host series.
 | `sysmon_npu_residency_percent` | gauge | `npu` | Share of the interval the accelerator was powered up; not compute utilisation |
 | `sysmon_npu_utilization_percent` | gauge | `npu` | The busiest engine's share of the interval; 0 when the driver or permissions give no per-client figures |
 | `sysmon_npu_clients` | gauge | `npu` | Processes holding the accelerator open |
-| `sysmon_npu_temperature_celsius` | gauge | `npu` | Accelerator temperature, when the driver reports one |
+| `sysmon_npu_temperature_celsius` | gauge | `npu` | Accelerator temperature; 0 when the driver reports none |
 | `sysmon_npu_frequency_mhz` | gauge | `npu` | Accelerator clock |
 | `sysmon_npu_counters_stale` | gauge | `npu` | 1 when the driver's counters were not re-read, to leave a suspended accelerator asleep |
 | `sysmon_npu_counters_age_seconds` | gauge | `npu` | Age of the carried-forward counters; 0 when read this cycle |
@@ -70,11 +70,11 @@ write export the same host series.
 | `sysmon_disk_temperature_celsius` | gauge | `device` | Drive temperature, when reported |
 | `sysmon_disk_smart_healthy` | gauge | `device`, `serial` | 1 when SMART reports no failing attribute; only when SMART is readable |
 | `sysmon_disk_power_on_hours` | gauge | `device`, `serial` | Power-on hours; only when SMART is readable |
-| `sysmon_disk_wear_percent`, `sysmon_disk_spare_percent` | gauge | `device`, `serial` | NVMe wear used and spare blocks remaining |
+| `sysmon_disk_wear_percent`, `sysmon_disk_spare_percent` | gauge | `device`, `serial` | NVMe wear used and spare blocks remaining; only when SMART is readable |
 | `sysmon_disk_data_units_written_total`, `sysmon_disk_data_units_read_total` | counter | `device`, `serial` | NVMe data units over the drive's life; when non-zero |
 | `sysmon_disk_written_bytes_total`, `sysmon_disk_read_bytes_total` | counter | `device`, `serial` | The same in bytes, data units × 512000 |
 | `sysmon_disk_member_temperature_celsius` | gauge | `serial`, `volume` | Temperature of a drive behind a RAID controller |
-| `sysmon_disk_member_smart_healthy` | gauge | `serial`, `volume` | 1 when a drive behind a RAID controller reports itself well |
+| `sysmon_disk_member_smart_healthy` | gauge | `serial`, `volume` | 1 when a drive behind a RAID controller reports itself well; only when SMART is readable |
 | `sysmon_raid_degraded` | gauge | `array`, `level` | 1 when the array is degraded, 0 when it is not |
 | `sysmon_raid_active_devices`, `sysmon_raid_total_devices` | gauge | `array` | Members in sync, and members configured |
 | `sysmon_raid_sync_percent`, `sysmon_raid_mismatch_count` | gauge | `array` | Resync progress, and sectors that differed on the last check; when the array states a sync action |
@@ -255,7 +255,7 @@ history that has not happened yet.
 sysmon_remote_write_enabled 1
 sysmon_remote_write_buffered_samples 0
 sysmon_remote_write_consecutive_failures 0
-sysmon_remote_write_last_success_timestamp_seconds 1788300000
+sysmon_remote_write_last_success_timestamp_seconds 1.7883e+09
 sysmon_remote_write_samples_written_total_current 41820
 sysmon_remote_write_samples_dropped_total_current 0
 ```
@@ -273,8 +273,8 @@ the batch would block newer ones behind it for nothing.
 Writes and history queries refuse a redirect that leaves the configured host or
 steps https down to plaintext. A receiver that answers 302 could otherwise move
 a node's metrics somewhere you never configured, with the write still reported
-as succeeding. An upgrade to https on the same host is allowed, since that is an
-ingress enforcing TLS.
+as succeeding. An upgrade to https is allowed when the host and any port in the
+URL stay the same, since that is an ingress enforcing TLS.
 
 They also refuse a redirect that **changes the request's method**. A proxy
 answering `/api/v1/write` with `302 -> /` would turn a batch of samples into a
@@ -322,8 +322,9 @@ clock, and the dropped counter and the log line say which source it was.
 Prometheus answers each point of a range query with the newest sample in the
 lookback before it, five minutes by default, and remote write sends no staleness
 markers. Readings land less than one collection interval plus one sample
-interval apart — at most 75s at the slowest dashboard rate (60s) and the default
-sampling — well inside the lookback, so a chart at any step is continuous: at a
+interval apart, plus the time a push takes. At the slowest dashboard rate (60s)
+and the default settings that is well inside the lookback, so a chart at any
+step is continuous: at a
 step finer than the collection interval it holds each reading until the next,
 which is what was measured. Only a real absence longer than five minutes — a
 stopped monitor, an unreachable peer, a clock step of that size — leaves points
@@ -484,11 +485,11 @@ write itself into that aggregator's store.**
 ## Which builds keep history
 
 Remote write and history need the `prometheus` build tag. `make build-server`
-and `make release-build` set it; `make build-desktop` does not, so a
-realtime-only user carries none of that code. `GET /metrics` is in both.
+and `make release-build` set it. The desktop builds and the container image do
+not, so they carry none of that code. `GET /metrics` is in every build.
 
-**The history endpoints exist in both builds and answer the same shape.** A
-binary without the tag answers `/api/history/metrics` with `{"enabled":false}`
+**The history endpoints exist in every build and answer the same shape.** A
+binary without the tag answers `/api/history/metrics` with `"enabled": false`
 and HTTP 200, exactly what a node with no `query_url` returns. The dashboard
 hides its date picker on that answer.
 
@@ -504,9 +505,10 @@ comparable. Select `Live` and everything is the stream again: there is no
 historical mode to leave, only a range that is or is not set.
 
 - A **full-width banner** says the charts are not live, and names the window.
-- The banner also says what is **still** live. Gauges, tables and counters show
-  an instantaneous value and have no historical equivalent, so they keep
-  streaming.
+- The banner also says what the rest of the page shows. Gauges, tables and
+  counters have no historical equivalent, so they keep showing live values, or
+  the last snapshot received when the stream is down or the peer on screen is
+  unreachable.
 
 A chart with no recorded series — per-core CPU usage and GPU link throughput are
 collected but not exported — says so instead of carrying on streaming beside
@@ -526,8 +528,10 @@ GET /api/history?metric=disk_used&node=node-a&start=<ms>&end=<ms>[&step=<ms>]
 `metric` is a key from a fixed catalog; no caller can send a PromQL expression.
 `node` must be a valid node name, and this node's own or one in its fleet.
 
-Both answer `{"enabled": false}` on a node with no `query_url`, rather than 404:
-a standalone node is not a broken one. A range that matched nothing is `200`
+Both answer `"enabled": false` on a node with no `query_url`, rather than 404: a
+standalone node is not a broken one. With or without a `query_url`, a range for
+a node in a child aggregator's subtree is relayed to that child, and a name that
+two nodes carry is refused with `409`. A range that matched nothing is `200`
 with no series — a node that was switched off for the window genuinely has no
 data, and that is an answer rather than an error.
 
@@ -547,9 +551,10 @@ number). Matches are listed best-first — an exact resource, then a partial one
 then a metric name — and choosing one charts it over the selected range,
 above the tabs, beside the question that produced it. Up to six at once.
 
-What is searched is every recorded metric crossed with the disks, interfaces,
-GPUs and cores this node has now. A drive that was pulled yesterday is not
-offered.
+What is searched is every metric the dashboard can chart (the list
+`/api/history/metrics` returns) crossed with the disks, interfaces,
+GPUs and cores the node on screen has now. A drive that was pulled
+yesterday is not offered.
 
 | State | What is shown |
 |---|---|

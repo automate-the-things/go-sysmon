@@ -125,7 +125,7 @@ print the same value the same way.
 
 ### The icon
 
-Drawn at runtime in Go: a 22x22 PNG, green monitor outline, grey stand. There
+Drawn at runtime in Go: a 22x22 PNG, green monitor, grey stand. There
 are no icon files to install, so nothing goes missing when the binary is copied
 to another machine.
 

@@ -31,13 +31,27 @@ otherwise. Do not edit either file:
 [GUI architecture](../gui/architecture.md#wire-types-and-frame-validation)
 describes how the schema is used and how strict it is.
 
+`make generate` runs `cmd/tsgen` with its defaults:
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `-source` | `pkg/types/types.go` | Go file to read |
+| `-out` | `cmd/sysmon/frontend/src/lib` | Directory to write both files to |
+
+Both paths are relative to the directory you run it from.
+`make check-generated` writes to a temporary directory with `-out` and compares
+the result with the committed files. The command exits `0` when the files are
+written, `1` when generation fails, and `2` for a bad command line.
+
 ## The wire contract
 
 ### Names
 
 JSON names are `snake_case` and come from each field's `json` tag. A field that
-is not in the JSON at all is absent, which is a different answer from zero; see
-[Absent, zero and unknown](#absent-zero-and-unknown).
+is not in the JSON at all is absent. For most fields that is a different answer
+from zero; a few counts and flags in the fleet and container runtime types, such
+as `aggregates`, `name_conflicts` and `images_filtered`, are left out when they
+are zero or false. See [Absent, zero and unknown](#absent-zero-and-unknown).
 
 ### Closed sets of strings
 
@@ -62,15 +76,23 @@ type names.
 
 ### Units
 
-The name carries the unit: `_bytes`, `_mib`, `_percent`, `_mhz`, `_celsius`,
-`_w` (watts), `_v` (volts), `_ms`, `_seconds`, `_mts` (megatransfers per
-second). A percentage runs from 0 to 100. Times are RFC 3339 strings. These
-fields need more than their name:
+The name carries the unit: `_bytes`, `_mib`, `_percent`, `_mhz`, `_celsius` and
+`_c`, `_joules`, `_w` (watts), `_v` (volts), `_dbm`, `_ns`, `_us` and `_usec`
+(microseconds), `_ms`, `_sec` and `_seconds`, `_minutes`, `_hours`, `_mts`
+(megatransfers per second). A field ending in `_rate` is per second. A
+percentage normally runs from 0 to 100, but some can pass those limits. The
+`cpu_percent` of a container, a virtual machine or a process is a percentage of
+one core and can exceed 100. An NVMe drive used past its rated endurance can
+report a `wear_level_percent` above 100, and its `life_remaining_percent` is
+then below 0. Times are RFC 3339 strings, except the Unix times in the table.
+These fields need more than their name:
 
 | Field | Unit |
 |---|---|
 | `host.uptime` | seconds |
 | `host.boot_time` | Unix timestamp in seconds |
+| `virtualization.runtime.images[].created_unix` | Unix timestamp in seconds |
+| `start_ms`, `end_ms` and each point's `t` in a history response | Unix timestamp in milliseconds |
 | `cpus[].cache_size` | kilobytes |
 | `memory.swap_in_pages`, `memory.swap_out_pages` | pages since boot; multiply by `memory.page_size_bytes` |
 | `memory.dimms[]` voltages and `temperature` | volts, degrees Celsius |
@@ -78,12 +100,16 @@ fields need more than their name:
 | `gpus[].pcie_rx_mbps`, `gpus[].pcie_tx_mbps` | megabytes per second |
 | `networks[].speed_mbps`, and the wireless bitrates | megabits per second |
 | `sensors.psi.*.some_total`, `sensors.psi.*.full_total` | microseconds stalled since boot |
+| `disks[].data_units_read`, `disks[].data_units_written` | NVMe data units of 512,000 bytes |
+| `virtualization.containers[].cpu_pressure`, `memory_pressure`, `io_pressure` | percentage of the last 10 seconds in which work was delayed |
+| `virtualization.vms[].cpu_pressure`, `io_pressure` | percentage of the last 10 seconds in which work was delayed |
 
 ### Lists are never null
 
-Every slice reaches the wire as a JSON array, never as `null`: a host with none
-of something sends `[]`. A nil Go slice would encode as `null`, and the
-dashboard calls `.map` and `.length` on these lists.
+No slice reaches the wire as `null`: a host with none of something sends `[]`.
+`reasons` in a fleet index entry is instead left out when it is empty. A nil Go
+slice would encode as `null`, and the dashboard calls `.map` and `.length` on
+these lists.
 
 `types.ReplaceNilSlices` does it. It walks a value by reflection and replaces
 every nil slice it reaches through structs, pointers, slices and arrays, so a
@@ -107,13 +133,16 @@ list in any payload encodes as `null`.
 ### Absent, zero and unknown
 
 A zero is a reading unless the type says otherwise. A value that was not
-measured is marked in one of three ways, and a consumer must check the marker
+measured is marked in one of four ways, and a consumer must check the marker
 before it uses the value:
 
-- **An `available` flag beside the value.** When the flag is false the numbers
-  it covers are zero and mean unknown, not idle or empty.
+- **A flag beside the value**, with `available`, `reported` or `observable` in
+  its name. When the flag is false the values it covers mean unknown, not idle
+  or empty.
 - **An absent field.** The field is not in the JSON.
 - **An empty string** where the type says that empty means unknown.
+- **A zero** where the field's comment says that zero means unknown, such as a
+  fleet node's `cpu_count` and `memory_total_bytes`.
 
 | Flag | Covers |
 |---|---|
@@ -128,15 +157,16 @@ before it uses the value:
 | Absent field | Meaning |
 |---|---|
 | `git_commit`, `build_date`, `node_name` | the node did not state it |
-| `memory.arc_bytes`, `arc_min_bytes`, `arc_reclaimable_bytes` | no ZFS, or its statistics could not be parsed |
+| `memory.arc_bytes`, `arc_min_bytes`, `arc_reclaimable_bytes` | no ZFS, or its statistics could not be read or parsed |
 | `memory.breakdown` | the node did not compute it |
-| `disks[].raid` | the device is not a RAID array |
-| `networks[].wireless` | the interface is not wireless |
+| `disks[].raid` | no array was detected: the device is not one, or is a hardware volume whose controller could not be read |
+| `networks[].wireless` | the interface is not wireless, or the kernel lists no radio statistics for it |
 
 | Empty string | Meaning |
 |---|---|
 | `disks[].smart_status` | no claim; never show it as healthy |
 | `virtualization.runtime_disk.path` | the runtime's disk was not measured |
+| `disks[].raid.sync_action` | not reported; the sync progress, mismatch, failed and spare counts then mean nothing |
 
 A peer on another version can omit any field it does not know. Read a missing
 `Presence` as `unknown`.
@@ -215,7 +245,7 @@ a sentence:
 | `not_applicable` | A virtual block device; there is no medium to ask |
 | `behind_controller` | Served by a hardware RAID controller, and did not answer SMART directly |
 | `unsupported` | The device answered that it implements no SMART |
-| `unreadable` | The device should answer and did not; `smart_reason` names the remedy |
+| `unreadable` | The device should answer and did not; `smart_reason` says what stopped it |
 | `ok`, `failing` | A reading |
 
 `members` holds the physical drives behind a hardware RAID controller
@@ -229,11 +259,11 @@ an md array.
 
 ### PSIResource
 
-`some_*` is the share of time in which at least one task was stalled, and
-`full_*` the share in which every runnable task was. `available` is false when
-the file could not be read or did not parse. The `full` line is required for
-`memory` and `io` and optional for `cpu`; without it the `cpu` `full_*` fields
-are zero and the resource is still available.
+`some_avg*` is the percentage of time in which at least one task was stalled,
+and `full_avg*` the percentage in which every runnable task was. `available` is
+false when the file could not be read or did not parse. The `full` line is
+required for `memory` and `io` and optional for `cpu`; without it the `cpu`
+`full_*` fields are zero and the resource is still available.
 
 ### VirtInfo
 

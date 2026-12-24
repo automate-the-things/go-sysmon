@@ -135,7 +135,7 @@ sysmon-server overview
 ## Two binaries, one codebase
 
 `make build` produces two binaries from the same source. They share every
-subcommand; only their runtime dependencies differ.
+subcommand and differ in their build tags and runtime dependencies.
 
 | | `bin/sysmon` | `bin/sysmon-server` |
 |---|---|---|
@@ -145,10 +145,11 @@ subcommand; only their runtime dependencies differ.
 | CLI and `serve` | yes | yes |
 | Runs on a headless host | **no** | yes |
 
-The desktop build is a functional superset — it does everything the server
-build does, plus the window. It simply cannot start without a desktop stack:
-the dynamic linker resolves those libraries before `main()` runs, so a missing
-one is a loader error the program cannot catch and report.
+The desktop build adds the window and the tray. Of the two, only
+`sysmon-server` has Prometheus remote write and date-range history; the
+container image is built without them. The desktop build cannot start without a
+desktop stack: the dynamic linker resolves those libraries before `main()` runs,
+so a missing one is a loader error the program cannot catch and report.
 
 Deploy `sysmon-server` to servers; use `sysmon` on a workstation.
 

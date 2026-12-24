@@ -145,8 +145,9 @@ process list of one.
 | `-v /etc/os-release:/etc/os-release:ro` | Distribution shows as Debian (the image), not the host |
 | `-v /var/run/docker.sock:/var/run/docker.sock:ro` | No image inventory. Container CPU, memory and I/O still work: those come from cgroups |
 
-Run `docker compose exec sysmon sysmon-server doctor` at any time to see exactly
-what the current settings allow.
+Run `docker compose exec sysmon sysmon-server doctor` to check SMART, memory
+module details, cgroups and the runtime socket under the current settings. It
+does not check `pid: host`, `network_mode: host` or temperatures.
 
 The Containers and Virtualization tabs never disappear here for want of a
 runtime or hypervisor. The dashboard hides them only on proof that none is
@@ -192,8 +193,9 @@ The image's `HEALTHCHECK`, and the compose file's, run
 `sysmon-server healthcheck`. It requests `/readyz` — readiness, not liveness: it
 fails while the collector is stalled or the server is draining, not only when
 the process is gone ([API reference](api.md#get-readyz)) — and exits 0
-only on a `200`. Anything else exits non-zero with one line naming the URL and
-the reason. Each probe gives up after 3 seconds (`--timeout`).
+only on a `200`. Anything else exits non-zero with an error that gives the
+reason, and the URL when there is one. Each probe gives up after 3 seconds
+(`--timeout`).
 
 It finds the address exactly as `serve` does: `--addr` (and `--tls-cert`,
 `--tls-key`, `--config`) on its own command line, then the `SYSMON_SERVER_*`
@@ -235,10 +237,13 @@ container; there it is harmless unless something runs the probe.
 - linux/amd64 and linux/arm64.
 - Debian-based. The binary links glibc, because NVIDIA GPU support needs CGO,
   so a musl base such as Alpine would need a separate toolchain.
+- Built without the `prometheus` tag. It serves `/metrics`, and does not push to
+  Prometheus or chart history; see
+  [which builds keep history](../prometheus-metrics/user.md#which-builds-keep-history).
 
 Only the server build is containerised. The desktop build links GTK and WebKit
 for a native window, which is meaningless without a display and would add
-around 120 shared libraries.
+many shared libraries.
 
 To build the image yourself:
 
@@ -332,7 +337,8 @@ assets, no config, no database and no runtime are needed on the target.
 ### Which binary
 
 `make build` produces two binaries from the same source, with the same
-subcommands and the same dashboard. They differ only in what they link.
+subcommands and the same dashboard. They differ in their build tags, and so in
+what they link and which features they carry.
 
 | | `bin/sysmon` | `bin/sysmon-server` |
 |---|---|---|
@@ -358,7 +364,7 @@ anywhere to see what that build can do on that machine.
 
 You need:
 
-- **Go**, the version `go.mod`'s `toolchain` directive pins. Go downloads it for
+- **Go**, at least the version `go.mod`'s `go` directive names. Go downloads it for
   you.
 - **Node.js**, the LTS release in `.node-version`, which builds the embedded
   dashboard.
@@ -528,16 +534,12 @@ AmbientCapabilities=CAP_SYS_ADMIN CAP_DAC_OVERRIDE
 CapabilityBoundingSet=CAP_SYS_ADMIN CAP_DAC_OVERRIDE
 ```
 
-- The disk group opens `/dev/sdX`.
-- `CAP_SYS_ADMIN` lets the service make the NVMe and MegaRAID SMART
-  passthroughs.
-- `CAP_DAC_OVERRIDE` lets it open the `root:root` `/dev/nvmeN` and `/dev/ipmi0`
-  nodes.
-
-The shipped unit leaves out `CAP_SYS_RAWIO`, so directly attached SATA drives
-read `unreadable` ([Privileges](../deployment/architecture.md#privileges)). You
-can also accept the reduced detail: `sysmon doctor` tells you exactly what you
-lost. RAPL energy readings need read access to `/sys/class/powercap/`.
+[Privileges](../deployment/architecture.md#privileges) says what each line
+opens, and why directly attached SATA and SAS drives still read `unreadable`.
+You can also accept the reduced detail. `sysmon doctor`, run as the service's
+user, says whether SMART and DIMM details are readable; it does not check the
+IPMI fallback or RAPL. RAPL energy readings need read access to
+`/sys/class/powercap/`.
 
 ### Logging
 
@@ -549,15 +551,11 @@ sysmon-server serve > /tmp/sysmon.log                        # empty file
 sysmon-server serve --log-file /var/log/sysmon/server.log    # what you wanted
 ```
 
-| Flag | Default | What it does |
-|---|---|---|
-| `--log-file` | *(none)* | Writes to this path instead of stderr. Parent directories are created. The file is appended, never truncated, so a restart keeps the history that explains why the last run stopped |
-| `--log-level` | `info` | `debug`, `info`, `warn`, `error` |
-| `--log-format` | `text` | `text`, or `json` for log aggregators |
-
-All three are global — every subcommand honours them, not just `serve`. Under
+`--log-file` appends, so a restart keeps the earlier log. It, `--log-level` and
+`--log-format` are [global flags](../cli/cli.md#global-flags). Under
 systemd, leave `--log-file` off and let the journal take stderr
-(`journalctl -u sysmon -f`).
+(`journalctl -u sysmon -f` for the unit above, `journalctl -u go-sysmon -f` for
+the one `make deploy` installs).
 
 A condition that cannot change while the process runs, such as an unreadable
 SMBIOS table or a SMART ioctl refused for lack of privileges, is reported once
@@ -721,8 +719,8 @@ browser viewing the dashboard and do not restrict who can read it.
 
 - **`Error: … address already in use`.** Another process holds the port; pick
   another `--addr`.
-- **`Error: … TLS`.** The certificate and key must be given together, be
-  readable and match.
+- **`Error: tls config: …`.** The certificate and key must be given
+  together, be readable and match.
 - **The dashboard loads but data is old.** Check the interval; a 60 s interval
   updates once a minute.
 - **Fleet peers show unreachable.** Check the peer URL, firewall and, for HTTPS
@@ -733,8 +731,8 @@ browser viewing the dashboard and do not restrict who can read it.
 - **Browser behind a proxy sees no live updates.** The proxy is buffering the
   stream; disable response buffering for `/api/events`
   ([Behind a reverse proxy](#behind-a-reverse-proxy)).
-- **Blank SMART or temperature values.** The process lacks permission; run
-  `sysmon doctor` as the same user ([CLI guide](../cli/user.md)).
+- **Blank SMART values.** The process may lack permission; run `sysmon
+  doctor` as the same user ([CLI guide](../cli/user.md)).
 - **A container shows one process and no temperatures.** It cannot see the host;
   see [What each setting buys](#what-each-setting-buys).
 - **A container is `unhealthy` but serves normally.** The probe asks a different

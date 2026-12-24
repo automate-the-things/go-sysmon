@@ -58,7 +58,7 @@ reads fresh host state:
 
 **`pkg/server` does not import a collector at all.** Otherwise two clients would
 measure the machine twice for one poll, and a slow read — a disk that has spun
-down, a `smartctl` that takes eight seconds — would block a response that had a
+down, a slow `smartctl` — would block a response that had a
 perfectly good reading available.
 
 ### The rule is enforced, not described
@@ -180,9 +180,9 @@ that before calling `Stop`.
 
 `GET /api/events?deltas=1` sends what changed instead of a whole snapshot.
 
-A snapshot of a busy host is around 200–270 kB of JSON. About three quarters of
-it is the process list, and most of the rest is hardware description that never
-changes: CPU flags, DIMM part numbers, disk models, interface addresses. The
+Most of a snapshot is the process list, and most of the rest is hardware
+description that rarely changes: CPU flags, DIMM part numbers, disk models,
+interface addresses. The
 diff is computed once per tick and the same bytes go to every client. It runs
 only while someone is watching: the hub subscribes to the monitor on the first
 delta client and stops when the last one disconnects.

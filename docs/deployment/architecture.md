@@ -246,32 +246,8 @@ own.
 The binary's own default is `:8080`. The deployed default is `:8081`, because
 8080 is the port other services on a shared host are most likely to want.
 
-These are all the routes the listener answers. None asks for a credential. The
-[server API reference](../server/api.md) has the full request and response
-shapes.
-
-| Route | Accepts | Returns |
-|---|---|---|
-| `GET /` | nothing | The dashboard and its static files |
-| `GET /api/snapshot` | nothing | This host's latest snapshot |
-| `GET /api/snapshot/history` | nothing | The latest snapshot without the process list and the per-CPU flags |
-| `GET /api/summary` | nothing | The node summary that a fleet aggregator polls |
-| `GET /api/events` | `deltas=1` for changes only | A server-sent event stream of snapshots |
-| `GET /api/interval` | nothing | The poll interval and the fleet poll interval |
-| `POST /api/interval` | JSON up to 1 KiB: `interval_ms` (500, 1000, 5000, 10000, 15000, 30000 or 60000) and `scope` (`local`, the default, or `fleet`) | The intervals now in force |
-| `GET /api/config` | nothing | The effective settings and the source of each. File paths, URLs and the BMC user name read `(configured)` or `(not set)` |
-| `GET /api/fleet` | `q`, `offset`, `limit`, `anchor` | One page of the polled nodes, and the roll-up |
-| `GET /api/fleet/rollup` | nothing | The fleet roll-up alone |
-| `GET /api/fleet/subtree` | nothing | The node index and roll-up for a parent aggregator |
-| `GET /api/fleet/nodes` | `name`, repeated, 1 to 1000 times | The named nodes |
-| `GET /api/fleet/{name}/snapshot` | a node name | That node's full snapshot, fetched from it on demand |
-| `GET /api/fleet/{name}/config` | a node name | That node's settings view, fetched from it on demand |
-| `GET /api/history/metrics` | nothing | The metrics that can be charted, and whether history is enabled |
-| `GET /api/history` | `metric`, `node`, `start`, `end`, `step` | One metric over at most 90 days, read from the configured Prometheus |
-| `GET /api/version` | nothing | Version, commit and build date |
-| `GET /metrics` | nothing | The latest snapshot in Prometheus text format |
-| `GET /healthz` | nothing | 200 while the process answers |
-| `GET /readyz` | nothing | 200 when readings are fresh, 503 with the reason when not |
+No route asks for a credential. [The server API reference](../server/api.md)
+lists every route the listener answers, with its request and response.
 
 `POST /api/interval` is the only route that changes anything. The change lasts
 until the service restarts or reloads its configuration.

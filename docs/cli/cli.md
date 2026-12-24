@@ -77,8 +77,9 @@ in.
 Without `--refresh`, each command that accepts it takes two readings 500 ms
 apart and prints the second, the way `top -n1` and `mpstat` do. CPU usage and
 every other rate (network, disk, swap paging) is the difference of two readings,
-so a single reading cannot show one. A figure the second reading still could not measure,
-such as a core whose `/proc/stat` line was malformed, prints as `-`, never as 0.
+so a single reading cannot show one. A core's CPU usage that the second reading
+still could not measure, for example because its `/proc/stat` line was
+malformed, prints as `-`, never as 0.
 
 The second reading also waits for the BMC's drive-bay poll to finish, so a slow
 BMC can delay the output, by at most two minutes.
@@ -101,8 +102,8 @@ sysmon --refresh 2 network
 
 ### overview
 
-A full system summary: host, CPU, memory, storage, GPU, network, processes,
-thermal, fans and PSI.
+A full system summary: host, load average, CPU, memory, storage, GPU, NPU,
+network, processes, thermal, fans and PSI.
 
 ```bash
 sysmon overview
@@ -124,8 +125,9 @@ sysmon host --json
 ### cpu
 
 Model, topology, frequency range, cache, microcode, and a usage bar per core
-with its temperature and voltage alongside. Below that, RAPL package power and
-the thermal throttle counters.
+with its frequency and temperature alongside. Below that, tables of
+temperatures, voltages and RAPL package power. The thermal throttle counters
+are shown only when one of them is not zero.
 
 Throttle counters are cumulative since boot. A non-zero value means the CPU has
 throttled at some point, not that it is throttling now.
@@ -161,8 +163,8 @@ modules: manufacturer, part number, type, speed, rank, voltage.
 
 Per-DIMM temperature needs the `spd5118` or `jc42` driver bound to the SMBus.
 Most systems do not bind it by default, and sysmon never does it for you; see
-[Sensors](../collector/architecture.md#sensors). Without it the column stays
-empty rather than reporting zero.
+[Sensors](../collector/architecture.md#sensors). Without it the column shows
+`-` rather than zero.
 
 | Flag | Type | Default | Description |
 |---|---|---|---|
@@ -175,16 +177,20 @@ sysmon memory --index 1
 
 ### storage
 
-Every disk with its model, capacity, usage and health: SMART status, NVMe wear
-level and remaining spare, estimated life left, temperature, power-on hours,
-total data read and written, media errors. Then the partition layout.
+Every disk with its model, capacity, usage and health: SMART status, temperature
+and power-on hours. An NVMe drive adds its wear level, remaining spare,
+estimated life left, total data read and written, and media errors. Then the
+partition layout.
 
 Reading SMART takes two things: opening the device node, and permission to send
-the drive a passthrough command. The `disk` group covers the first for nodes such as
-`/dev/sda`. The second needs `CAP_SYS_ADMIN` for NVMe and MegaRAID drives and
-`CAP_SYS_RAWIO` for directly attached SATA drives. Root has all of it. Being able to `cat`
-the device therefore does not mean SMART will work. Where it does not, the
-health columns are empty and [`doctor`](#doctor) gives the reason.
+the drive a passthrough command. The `disk` group covers the first for nodes
+such as `/dev/sda`. The second needs `CAP_SYS_ADMIN` for NVMe and MegaRAID
+drives and `CAP_SYS_RAWIO` for directly attached SATA drives. Root has all of
+it. Being able to `cat` the device therefore does not mean SMART will work.
+Where it does not, the `SMART:` line is left out and [`doctor`](#doctor) gives
+the reason. The counts on the `Media Errors:` line are a reading only for an
+NVMe drive whose SMART data was read. A temperature can still appear, because
+the kernel may report it separately.
 
 | Flag | Type | Default | Description |
 |---|---|---|---|
@@ -197,13 +203,14 @@ sysmon storage --index 0
 
 ### network
 
-Every interface: its kind, MAC, addresses, link speed, duplex, driver, MTU,
-traffic counters, and error and drop counts. Bridges list their ports, bonds
-list their slaves, and wifi adapters carry signal and noise.
+Every interface: its kind, MAC, addresses, netmask, gateway, DNS, link speed,
+duplex, driver, MTU, traffic counters, and error and drop counts. Bridges list
+their ports, bonds list their slaves, and wifi adapters carry signal and noise.
 
-The state is two values, like `[UP/down]`. The first is the administrative flag,
-the second is what the link is doing. A NIC with no cable is up and down at the
-same time.
+The state starts with the administrative flag, `UP` or `DOWN`. When the kernel
+gives a link state other than `up`, it follows after a slash. An enabled NIC
+with no cable shows `[UP/down]`; an interface that reports no link state shows
+`[UP/unknown]`.
 
 | Flag | Type | Default | Description |
 |---|---|---|---|
@@ -351,8 +358,9 @@ fields at the top level, with `container_runtime` added beside them.
 | `--unused` | bool | `false` | Show only images no container references |
 | `--limit` | int | `0` | Show at most this many images; `0` shows all |
 
-Anything these flags hide is reported below the table. The summary totals always
-cover every image. The inventory itself lists at most 500 images.
+The number of images these flags hide is printed below the table, unless they
+hide every image. The summary totals always cover every image. The inventory
+itself lists at most 500 images.
 
 ```bash
 sysmon images --unused --sort size --limit 10   # the 10 biggest reclaimable images
@@ -402,7 +410,9 @@ has one.
   controller)`.
 
 **How it picks the SMART remedy.** The remedy follows the reason the device
-gave. A refused *open* is file permissions, which the `disk` group fixes. A
+gave. A refused *open* is file permissions. The `disk` group fixes it for nodes
+such as `/dev/sda`. An NVMe drive is opened at its controller node, such as
+`/dev/nvme0`, which only root or a process with `CAP_DAC_OVERRIDE` can open. A
 refused *passthrough* is a capability check that no group membership satisfies.
 When devices fail for different reasons, the most common is shown and the rest
 are counted.
@@ -437,22 +447,11 @@ source ~/.sysmon-completion.bash
 
 ## Server commands
 
-The signals, exit status and further examples of both verbs are in
-[server/cli.md](../server/cli.md).
-
 ### serve
 
 Starts the HTTP server for the dashboard and the API, streaming snapshots as
-server-sent events.
-
-| Flag | Type | Default | Description |
-|---|---|---|---|
-| `--addr` | string | `:8080` | Listen address |
-| `--interval` | int | `1000` | Polling interval in milliseconds, at least `500` |
-| `--tls-cert` | string | *(none)* | PEM certificate; enables HTTPS. Needs `--tls-key` |
-| `--tls-key` | string | *(none)* | PEM private key matching `--tls-cert` |
-| `--trusted-proxies` | strings | *(none)* | CIDR prefixes of reverse proxies whose forwarding headers are believed; repeat or comma-separate |
-| `--config` | string | `/etc/go-sysmon/sysmon.yaml` | YAML configuration file; a missing file is not an error |
+server-sent events. Its flags, signals, exit status and more examples are in
+[`sysmon serve`](../server/cli.md#sysmon-serve).
 
 ```bash
 sysmon serve --addr :8080 --interval 1000
@@ -460,18 +459,9 @@ sysmon serve --addr :8080 --interval 1000
 
 ### healthcheck
 
-Requests `/readyz` where `serve` listens and exits `0` only on a `200`. The
-container image uses it as its `HEALTHCHECK`. The address is resolved as `serve`
-resolves it (flags, `SYSMON_SERVER_*`, the config file, defaults), and a
-wildcard host is probed on loopback.
-
-| Flag | Type | Default | Description |
-|---|---|---|---|
-| `--addr` | string | `:8080` | Listen address `serve` was given |
-| `--tls-cert` | string | *(none)* | Certificate `serve` was given; probes over HTTPS |
-| `--tls-key` | string | *(none)* | Private key `serve` was given |
-| `--config` | string | `/etc/go-sysmon/sysmon.yaml` | Configuration file `serve` was given |
-| `--timeout` | duration | `3s` | Give up on the probe after this long |
+Requests `/readyz` where `serve` listens and exits `0` only on a `200`. Its
+flags, address resolution and exit status are in
+[`sysmon healthcheck`](../server/cli.md#sysmon-healthcheck).
 
 ```bash
 sysmon healthcheck --addr :8080 --timeout 3s

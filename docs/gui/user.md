@@ -4,8 +4,9 @@
 > Conflicts with this document are defects. Fix them here first.
 
 The desktop window and the browser dashboard show the same pages, except that
-the desktop app has no fleet view and no history. Use the desktop app on a
-workstation, and the browser for any other machine that runs `sysmon serve`.
+the desktop app has no fleet view, no history, no alerts and no configuration to
+show in the settings dialog. Use the desktop app on a workstation, and the
+browser for any other machine that runs `sysmon serve`.
 
 ## Prerequisites
 
@@ -39,8 +40,8 @@ sysmon serve --addr :8080      # then open http://localhost:8080
   ([Hardware identity](../collector/architecture.md#hardware-identity)).
 - **Switch light/dark.** Use the sun and moon button. Until you choose, the page
   follows your operating system's preference when it loads.
-- **See alerts.** The bell lists the active threshold alerts, and a coloured dot
-  marks each tab that has one. Thresholds are set in the config file
+- **See alerts.** In the browser, the bell lists the active threshold alerts, and
+  a coloured dot marks each tab that has one. Thresholds are set in the config file
   ([alerts](../alerts/user.md)); the settings dialog (the gear) shows the
   configuration in force. It is read-only.
 - **Look back in time.** The date-range picker appears only when the node has

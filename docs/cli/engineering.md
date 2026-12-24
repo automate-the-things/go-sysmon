@@ -32,7 +32,7 @@ helpers are `FormatBytes` and `FormatPercent` (`format.go`), and
 - `--refresh` builds one `SystemCollector` with tiering off, so every frame is
   re-read, and sleeps for the interval minus the work done, until `SIGINT`.
 - The first write error is remembered by `errWriter` and returned once at the
-  end of the render, so `sysmon storage | head -5` exits non-zero.
+  end of the render, so `sysmon storage > file` on a full disk exits 1.
 - `serve` installs its `SIGINT`/`SIGTERM` handler before starting anything or
   binding the socket, so a stop during startup shuts down cleanly.
 

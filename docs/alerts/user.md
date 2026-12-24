@@ -28,8 +28,9 @@ whether a host is healthy.
    sudo systemctl reload go-sysmon
    ```
 
-Setting a threshold to **0 disables its rule**. A degraded array and a failing
-SMART attribute are always evaluated. Other ways to set a key are in
+Setting a threshold to **0 turns it off**. A rule with a warning and a critical
+threshold stops only when both are 0. A degraded array and a failing SMART
+attribute are always evaluated. Other ways to set a key are in
 [Configuration](../configuration/user.md#settings-and-precedence).
 
 ## Per-resource overrides
@@ -38,7 +39,8 @@ SMART attribute are always evaluated. Other ways to set a key are in
 alerts:
   overrides:
     - resource: md0        # a volume expected to run nearly full
-      disk_full_pct: 96
+      disk_full_pct: 98
+      disk_full_crit_pct: 99   # without this, critical still fires at 95
 ```
 
 Only the keys present are overridden, and only by a value above 0: a 0 here is
