@@ -1,13 +1,7 @@
 # go-sysmon documentation
 
-> **Status: REFERENCE** · Last verified: 2026-12-23
+> **Status: REFERENCE** · Last verified: 2026-12-24
 > Index of the go-sysmon documentation.
-
-How the pieces fit together, what each metric actually measures, and where to
-look when something reads wrong.
-
-If you just want to run it, the [README](../README.md) is enough. Come here
-when you need to know why a number says what it says.
 
 Every feature, its requirements and its status are in the
 [specification](SPEC.md); the [roadmap](../ROADMAP.md) orders them in time.
@@ -25,6 +19,7 @@ Every feature, its requirements and its status are in the
 | [Server](server/architecture.md) | HTTP, server-sent events and TLS |
 | [Containers](server/user.md#containers) | Running in Docker, and what it needs from the host |
 | [Deployment](deployment/user.md) | Installing it on a remote host as a systemd service |
+| [Releasing](release-pipeline/user.md) | Bumping the version, assembling the changelog and publishing a release |
 | [Configuration](configuration/user.md) | The YAML file, the environment, flags and reload |
 | [Alerts](alerts/user.md) | Threshold and state rules and per-resource overrides |
 | [Fleet](fleet/architecture.md) | Peers, aggregation and transport security |
@@ -103,25 +98,7 @@ decision once, and the image and release jobs both follow it.
 
 ### Cutting a release
 
-A release is a PR that sets `VERSION` and assembles the changelog:
-
-```bash
-make changelog-assemble RELEASE=vX.Y.Z-alpha   # folds changelog.d/ into CHANGELOG.md
-printf 'X.Y.Z-alpha\n' > VERSION
-make check-changelog RELEASE=vX.Y.Z-alpha
-```
-
-Merge it. When CI goes green on the merge commit, `auto-release.yml` finds that
-`v$VERSION` is not a tag yet. It runs `make check-changelog` and
-`scripts/release-version-check.sh` (the version must be newer than the previous
-`VERSION` and every `v*` tag), tags the commit, and calls `release.yml`. A
-merge that leaves `VERSION` alone publishes nothing. Only the tip of `main`
-is released: if a newer commit is already on `main`, its own green CI run
-decides.
-
-To re-run a published release, start `release.yml` by hand with the tag
-(`gh workflow run release.yml -f version=vX.Y.Z-alpha`). Pushing a `v*` tag
-yourself also still starts it.
+See [Releasing go-sysmon](release-pipeline/user.md).
 
 ## Upgrading
 
@@ -160,6 +137,7 @@ user. A file exists only when it has content.
 | Extensions | | [engineering](extensions/engineering.md) | | | [user](extensions/user.md) |
 | Types | | [engineering](types/engineering.md) | | | |
 | Testing | [architecture](testing/architecture.md) | [engineering](testing/engineering.md) | | | |
+| Release pipeline | | | | | [user](release-pipeline/user.md) |
 
 The Detail column of the [specification](SPEC.md) names the folder for each
 feature, this page for a feature described here, or `none` for a planned

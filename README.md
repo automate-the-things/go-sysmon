@@ -54,14 +54,6 @@ Every feature, its requirements and its status are in [docs/SPEC.md](docs/SPEC.m
 See [configuration](docs/configuration/user.md), [alerts](docs/alerts/user.md),
 [fleet](docs/fleet/architecture.md) and [Prometheus and history](docs/prometheus-metrics/user.md).
 
-### Engineering
-
-- **Race-free** — the full suite runs under `-race` in CI
-- **Lock-free hot path** — atomics rather than mutexes where it counts
-- **Frequency tiering** — expensive collectors (SMART, NPU, GPU, images) run less often than cheap ones
-- **Quiet by design** — conditions that cannot change during a run are logged once, not once per poll
-- **Self-diagnosing** — `sysmon doctor` reports what the build can do on the current host and how to fix what it cannot
-
 ---
 
 ## Install

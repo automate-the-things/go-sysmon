@@ -142,9 +142,8 @@ false), on the first evaluation of a run, and when the counter goes backwards
 across a reboot. In each case there is no rate to report, and reporting zero
 would look the same as a quiet host.
 
-`alerts.swap_pct` is not a key. A file that sets it **does not start**: the
-error names `alerts.swap_out_pages_per_sec`, which is a rate in pages per second
-and not an occupancy percentage.
+`alerts.swap_out_pages_per_sec` is a rate in pages per second, not an occupancy
+percentage.
 
 ### Rules with extra conditions
 

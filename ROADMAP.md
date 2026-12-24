@@ -11,6 +11,7 @@ Runs as infrastructure and aggregates a fleet of hosts.
 
 ## Milestones
 
+- [Dev complete](../../milestone/1) — target kind: development milestone, no release — projected date: set by the department plan. The current milestone.
 - [Release candidate](../../milestone/2) — target kind: RC — projected date: set by the department plan. Latest release is v0.3.7-alpha.
 
 ## Complete
@@ -56,11 +57,12 @@ Runs as infrastructure and aggregates a fleet of hosts.
 
 ## Next
 
+- **service-checks** — service checks as scoped in the issue — [#135](../../issues/135) — open
+
 ## Later
 
 - **release-signing** — release artifacts are signed; deferred, off the RC milestone — [#152](../../issues/152) — open
 - **sbom** — signed CycloneDX SBOM per released artifact; licence check on every PR against an allowlist — [#149](../../issues/149) — open
-- **service-checks** — service checks as scoped in the issue — [#135](../../issues/135) — open
 
 ## Future
 
