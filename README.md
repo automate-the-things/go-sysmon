@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/jeremyhahn/go-sysmon/actions/workflows/ci.yml/badge.svg)](https://github.com/jeremyhahn/go-sysmon/actions/workflows/ci.yml)
 [![Go Reference](https://pkg.go.dev/badge/github.com/jeremyhahn/go-sysmon.svg)](https://pkg.go.dev/github.com/jeremyhahn/go-sysmon)
-[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+[![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 
 Real-time Linux system monitor for workstations, servers and fleets of them,
 with a desktop GUI, web dashboard, CLI, system tray, and Cinnamon panel applet —
@@ -407,4 +407,8 @@ deploy/              systemd unit and example configuration
 
 ## License
 
-Copyright 2026 Jeremy Hahn. Licensed under the [Apache License, Version 2.0](LICENSE).
+go-sysmon is dual-licensed:
+
+1. **GNU Affero General Public License v3.0 (AGPL-3.0)** - [LICENSE](LICENSE)
+2. **Commercial License** - [LICENSE-COMMERCIAL.md](LICENSE-COMMERCIAL.md).
+   Contact licensing@automatethethings.com
