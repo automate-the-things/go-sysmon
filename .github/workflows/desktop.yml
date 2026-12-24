@@ -31,7 +31,7 @@ jobs:
     # a compositor starting under llvmpipe.
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
 
       - name: Build the desktop test image
         run: make desktop-docker-build
@@ -43,7 +43,7 @@ jobs:
       # logs, and the runner's own output -- which make copies out of the
       # container (#225). docs/testing/ci-artifacts.md says where to download
       # it.
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@v7.0.2
         if: failure()
         with:
           name: desktop-session-logs
