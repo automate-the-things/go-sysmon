@@ -34,7 +34,9 @@ outranks a `server.addr` set in the config file. The environment layer is spelt
 
 `deploy/sysmon.yaml.example` documents every key. `GET /api/config` returns the
 effective value of each setting **and which layer supplied it**, which is what
-the dashboard's Settings tab renders.
+the dashboard's Settings tab renders. It leaves out `alerts.overrides` and
+`prometheus.external_labels`, and [withholds](#what-the-settings-view-withholds)
+some values.
 
 **An unrecognised key is an error.** The file is decoded strictly: a key that
 maps to no setting fails the load and names itself. So `peer:` for `peers:`, or

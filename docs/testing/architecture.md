@@ -77,6 +77,15 @@ also fails when the `Dockerfile` builds the image with tags other than
 
 The implementation is `internal/buildtags`, run by `cmd/buildtags`.
 
+| Flag | Default | Meaning |
+|---|---|---|
+| `-root` | `.` | Module root to scan |
+| `-shapes` | empty | Build shapes, separated by spaces. Each is a comma-separated tag list, as passed to `-tags` |
+
+`make check-build-tags` passes every shape the Makefile defines. The command
+exits `0` when every tag is set by some shape or by the toolchain, `1` when one
+is not or the check could not run, and `2` for a bad command line.
+
 ### Adding a tag
 
 1. Add the shape that sets it to `BUILD_SHAPES` (or `ALL_SHAPES` for one that
@@ -94,7 +103,7 @@ for it.
 
 | Tier | Runs on | Jobs (check names) |
 |---|---|---|
-| PR | every `pull_request` event (`opened`, `synchronize`, `reopened`), every `merge_group` run (the merge queue runs the PR tier only), and every full-tier run | Format, Vet & Lint · Unit Tests (race) · Build Binaries · Bundle Currency |
+| PR | every `pull_request` event on a PR into `main` (`opened`, `synchronize`, `reopened`), every `merge_group` run (the merge queue runs the PR tier only), and every full-tier run | Format, Vet & Lint · Unit Tests (race) · Build Binaries · Bundle Currency |
 | Full | a push to `main`; `workflow_dispatch`; a `pull_request` whose PR carries the `ci:full` label | PR tier, plus Security Scan · FIPS · Integration Tests · Browser Tests · Desktop Extension Tests · Container Image |
 
 **CI Passed** `needs` every job in both tiers and is the only required check. A
@@ -103,7 +112,9 @@ be skipped in a run that did not ask for the full tier. A full-tier job skipped
 in a full-tier run fails the gate, as does any failed, cancelled or unreadable
 result.
 
-The unit suite runs once, under `-race` (`make test`), in the PR tier.
+The unit suite runs under `-race` (`make test`) in the PR tier. The same job then
+runs the `pkg/` and `cmd/` tests of the default build shape again, without
+`-race`, for the coverage report.
 
 Three suites run by hand on the host, not in `ci.yml`:
 `make integration-test-ci-pipeline` ([below](#what-holds-the-tiers-in-place)),
@@ -288,6 +299,22 @@ A floating tag fails, and so do these:
 To bump a pin, change its source and run `make check-pins`. It names every file
 still on the old release.
 
+The target runs `cmd/checkpins`:
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `-root` | `.` | Repository root to scan |
+| `-node-file` | `.node-version` | File under the root that holds the Node.js release |
+| `-debian` | empty | Debian codename every Debian-based image uses |
+| `-ubuntu` | empty | Ubuntu release every Ubuntu image uses |
+| `-hosted-runner` | empty | Ubuntu release of every versioned GitHub-hosted runner label |
+
+The last three have no built-in value. `make check-pins` fills them from
+`DEBIAN_RELEASE`, `UBUNTU_RELEASE` and `HOSTED_RUNNER_RELEASE` in the Makefile,
+so prefer the target to running the command by hand. The command exits `0` when
+every reference agrees, `1` when one does not or a pin cannot be read, and `2`
+for a bad command line.
+
 ### check-latest
 
 `cmd/checklatest` looks up the latest stable release of every pin:
@@ -358,6 +385,26 @@ Comparison rules, all unit-tested in `internal/pins`:
 - A source that reports an rc, or a bare language version, as the latest Go is
   refused as an invalid answer. It is not trusted.
 
+#### Flags
+
+`cmd/checklatest` takes the same `-root`, `-node-file`, `-debian`, `-ubuntu`
+and `-hosted-runner` flags as [check-pins](#check-pins), and these:
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `-tool` | none | A pinned tool, as `name=module@version`. Repeat it for each tool |
+| `-timeout` | `5m` | Limit on the whole check |
+
+`make check-latest` passes the pins and the tools. Add other flags through
+`CHECK_LATEST_FLAGS`:
+
+```bash
+make check-latest CHECK_LATEST_FLAGS="-timeout 10m"
+```
+
+The next section covers the mirror flags. [The daily
+workflow](#the-daily-workflow) covers the flags that file an issue.
+
 #### Mirrors and air-gapped runs
 
 Each source is fetched from a URL a flag names. Every flag defaults to the
@@ -407,9 +454,9 @@ It also runs on `workflow_dispatch`, with a `dry_run` input, and on pull
 requests that change the workflow file, `cmd/checklatest/`, `internal/pins/` or
 `internal/github/`. Pull-request runs are always dry runs. A dry run still
 looks for an open issue, then prints the issue it would file and files nothing.
-To see one locally (`-github-api` defaults to `https://api.github.com`, and
+To see one locally (`-github-api` defaults to `https://api.github.com`,
 `-token-env` names the variable that holds the token, `GITHUB_TOKEN` by
-default):
+default, and the optional `-run-url` is a workflow run to link from the issue):
 
 ```bash
 GITHUB_TOKEN=$(gh auth token) make check-latest \

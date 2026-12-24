@@ -67,6 +67,28 @@ view `"nodes": []`. An empty list and "none" mean the same thing. See
 [the types reference](../types/engineering.md#lists-are-never-null) for how this
 is enforced.
 
+### Versions and compatibility
+
+There is one set of routes, and the server does not negotiate an API version.
+[`GET /api/version`](#get-apiversion) reports the build that is running, not a
+version of the API.
+
+- **Unknown input is not always an error.** `POST /api/interval` ignores JSON
+  keys it does not know, and `GET /api/fleet` ignores query parameters it does
+  not know. A misspelled optional name is therefore not reported.
+- **An older server may not have a route.** Check both the status and the
+  `Content-Type`. A server built without the dashboard answers an unknown
+  `GET` path with `200` and a plain-text status line, not `404`.
+- **Deprecation is not signalled.** The server sends no `Deprecation` or
+  `Sunset` header.
+
+A fleet can mix builds. When a node has no `/api/summary`, the aggregator reads
+its full snapshot instead, for the fleet list and for history. When a peer
+answers `404` for `/api/config`, `GET /api/fleet/{name}/config` returns `502`,
+and the body says that the peer is most likely running an older version. Other
+errors do not always name the version as the cause. See
+[fleet architecture](../fleet/architecture.md).
+
 ## GET /api/snapshot
 
 The most recent snapshot, as JSON.
@@ -143,7 +165,7 @@ Field-by-field detail is in the [types reference](../types/engineering.md).
 
 ## GET /api/summary
 
-This node's `NodeSummary`: its own figures for a fleet view, about a kilobyte.
+This node's `NodeSummary`: its own figures for a fleet view.
 Every node serves it, because any node can be a peer. An aggregator polls it
 instead of `/api/snapshot`.
 
@@ -252,8 +274,8 @@ with no peers.
   `virtualization.runtime_disk`). **An empty `disk_free_path` is unknown**, never
   a full disk. `worst_disk_percent` may describe another
   filesystem.
-- `containers_running`, `container_cpu_cores` (summed percent-of-one-core, so
-  `2` is two cores) and `container_memory_bytes` cover the containers with
+- `containers_running`, `container_cpu_cores` (CPU in use, in cores: `2` is two
+  cores) and `container_memory_bytes` cover the containers with
   processes in their cgroups. They come from the cgroup tree, not the runtime
   API, which is usually unreachable. They mean nothing when
   `containers_observable` is false: the cgroup tree could not be read in full.
@@ -272,8 +294,7 @@ sent as `[]`. An aggregator that records the fleet's history fetches this from
 each peer at its sample interval, from a worker separate from the summary
 poll, and only while it records. Nothing history
 records is removed: the process counts stay, and a test checks that every
-field `metrics.Write` reads survives the slimming. On a busy host this is about
-a fifth of the whole snapshot.
+field `metrics.Write` reads survives the slimming.
 
 `503 Service Unavailable` before the first collection.
 
@@ -344,7 +365,7 @@ its own host. The roll-up's `attention` reasons are the same strings.
 over the page**, whatever `q`, `offset` and `limit` say: state counts, how long
 the longest absence has lasted, the nodes needing attention with their
 reasons, worst values with the node named, and sums with their denominators.
-With any of `q`, `offset` or `limit` its per-node lists are bounded — at most
+With any of `q`, `offset`, `limit` or `anchor` its per-node lists are bounded — at most
 five nodes needing attention, five build groups and five names in each — so
 its size does not grow with the fleet; the counts beside them are whole. A
 request with no parameters is already the size of the fleet and gets the
@@ -357,9 +378,11 @@ roll-up adds `subtree_errors` (children whose subtrees are not composed) and
 `name_conflict`, `subtree_error` and `aggregates`. Search, order, counts and
 paging run over the index each child is polled for, and only a page's subtree
 nodes are fetched from their children on request, reused for the poll
-interval. A request with no parameters fetches nothing from the children: its
-subtree nodes, and any beyond the 250 a view fetches, carry `source: "index"`,
-with their state known and their figures absent. See
+interval. A request with no parameters fetches nothing from the children: it
+shows only summaries already fetched within that interval. A subtree node with
+no such summary, or beyond the 250 a view fetches, carries `source: "index"`,
+with its state known and its figures absent. A node of a child whose subtree is
+not current is `unreachable` and carries no `source`. See
 [Hierarchical aggregation](../fleet/architecture.md#hierarchical-aggregation).
 
 ## GET /api/fleet/rollup
@@ -377,8 +400,8 @@ depth, name_conflict, reasons, commit}`, with `depth` 0 for this node and 1 for
 its own peers. `aggregators` is the instance IDs of every aggregator at or
 below this one, this one first. `rollup` is the roll-up in the form a parent
 composes: every build group is kept, each naming at most five nodes, so groups
-sum exactly across children. A parent refuses a roll-up with more than 256
-build groups. `404` on a
+sum exactly across children. A parent keeps the first 256 build groups of a
+child's roll-up and drops the rest. `404` on a
 node with no peers: it is a leaf, and its summary's `aggregates` is 0.
 
 ## GET /api/fleet/nodes
@@ -386,7 +409,9 @@ node with no peers: it is a leaf, and its summary's `aggregates` is 0.
 `?name=a&name=b…`: the named nodes of this fleet, whole, as `{nodes}` — what a
 parent aggregator fetches to fill a page with nodes of this one's subtree. A
 name not in the fleet, or in conflict, is omitted. Each name must be a valid
-node name, one to 1000 of them; anything else is `400`. `404` with no fleet.
+node name, one to 1000 of them; anything else is `400`. A node with no peers
+answers `{"nodes": []}`. `404` comes only from a server embedded without a
+fleet poller.
 
 ### Between aggregators
 
@@ -532,7 +557,8 @@ data arrives.
 ### Delta mode
 
 `GET /api/events?deltas=1` sends what changed instead of a whole snapshot: a
-`full` frame on connection and after any gap, `delta` frames in between, each
+`full` frame on connection, after any gap and every 60 frames, `delta` frames in
+between, each
 carrying a monotonic `seq`. `deltas=true` and `deltas=yes` do the same. Without
 the parameter the stream carries `snapshot` events, each a whole snapshot.
 
@@ -599,7 +625,8 @@ Lists the metrics history can be drawn for.
 }
 ```
 
-`enabled: false` means no `prometheus.query_url` is configured. It is not a 404:
+`enabled: false` means no `prometheus.query_url` is configured, or the build has
+no `prometheus` tag. It is not a 404:
 a standalone node and a build without the endpoint would then be
 indistinguishable, and the dashboard has to tell them apart to know whether to
 hide the date picker or report a failure.

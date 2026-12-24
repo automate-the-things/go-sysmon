@@ -137,6 +137,8 @@ a file keeps its current settings, so fix the file before restarting.
   and, with `fleet.local_name` unset, a hostname outside it. The rule is in
   [Fleet](fleet/architecture.md).
 - **An unrecognised key is an error.** Remove or rename a key the error names.
+- **An external label may not reuse a name go-sysmon sets**, such as `serial` or
+  `volume`. Rename that key under `prometheus.external_labels`.
 
 ## Documentation layout
 
@@ -151,15 +153,16 @@ user. A file exists only when it has content.
 | Monitor | [architecture](monitor/architecture.md) | [engineering](monitor/engineering.md) | | | [user](monitor/user.md) |
 | Server | [architecture](server/architecture.md) | [engineering](server/engineering.md) | [cli](server/cli.md) | [api](server/api.md) | [user](server/user.md) |
 | Deployment | [architecture](deployment/architecture.md) | [engineering](deployment/engineering.md) | [cli](deployment/cli.md) | | [user](deployment/user.md) |
-| Configuration | | | | | [user](configuration/user.md) |
-| Alerts | | | | | [user](alerts/user.md) |
-| Fleet | [architecture](fleet/architecture.md) | | | | |
-| Prometheus metrics | | | | | [user](prometheus-metrics/user.md) |
+| Configuration | | [engineering](configuration/engineering.md) | | | [user](configuration/user.md) |
+| Alerts | | [engineering](alerts/engineering.md) | | | [user](alerts/user.md) |
+| Fleet | [architecture](fleet/architecture.md) | [engineering](fleet/engineering.md) | | | |
+| Prometheus metrics | | [engineering](prometheus-metrics/engineering.md) | | | [user](prometheus-metrics/user.md) |
 | Extensions | | [engineering](extensions/engineering.md) | | | [user](extensions/user.md) |
 | Types | | [engineering](types/engineering.md) | | | |
 | Testing | [architecture](testing/architecture.md) | [engineering](testing/engineering.md) | | | |
 
 The Detail column of the [specification](SPEC.md) names the folder for each
+feature, this page for a feature described here, or `none` for a planned
 feature. One folder can serve several features: `collector/` holds every host
 metric, and `server/` holds the event stream, TLS, the HTTP API, the library and
 the container image.

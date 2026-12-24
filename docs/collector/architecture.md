@@ -402,9 +402,9 @@ no vendor library.
 
 Model names come from the hwdata PCI identifier database
 (`/usr/share/misc/pci.ids`, then `/usr/share/hwdata/pci.ids`), which is how
-`8086:ad1d` reads as "Arrow Lake NPU". That package is optional, so a built-in
-vendor table, then the firmware label, then the driver name stand in when it is
-absent — a recognisable device rather than a blank row.
+`8086:ad1d` reads as "Arrow Lake NPU". That package is optional, so the firmware
+label, then a name from a built-in vendor table, then the driver name stand in
+when it is absent.
 
 The one thing a driver cannot be relied on for is the handful of attributes it
 invents for itself, and those live behind `npuDriverReaders`, a map keyed on the
@@ -517,7 +517,7 @@ device block when the driver counters are stale and by how much.
 ## Frequency tiering
 
 Metrics do not change at the same rate, and some are far more expensive to read
-than others. A SMART ioctl can take tens of milliseconds and wakes a sleeping
+than others. A SMART ioctl is slow and wakes a sleeping
 disk; CPU usage is a cheap read from `/proc/stat`. Running both at 500ms would
 mean spinning up drives twice a second to watch a number that moves once an
 hour.
@@ -548,30 +548,15 @@ where you asked for a reading and should get a fresh one.
 Tiering means there is no such thing as "the cost of a tick": one tick in five
 costs several times what the other four do. A service can sit well under a CPU
 allowance on average while every expensive tick is a burst the allowance cannot
-absorb: the median 250 ms sample is zero, and a medium tick can use more
-than one core for seconds, because collectors overlap.
+absorb. The collectors of one tick run one after another.
 
-Per-collector figures come from `make bench-collector`, which reads the real
-host and reports the process count beside every result. **They are comparable
-only within one host**. On a 24-core host with 1070 processes:
+`make bench-collector` reads the real host and reports the process count beside
+every result. **The figures are comparable only within one host.**
 
-| Tier | Collector | Per call | Allocated |
-|---|---|---|---|
-| Fast | host, cpu, network, load | under 1 ms each | small |
-| Fast | memory | 8.6 ms | 226 KB |
-| Medium | **process** | **70.8 ms** | **39 MB** |
-| Medium | gpu | 62.3 ms | 173 KB |
-| Medium | virt | 26.4 ms | 12.7 MB |
-| Medium | sensor | 3.9 ms | 1.3 MB |
-| Slow | disk (SMART) | 113.9 ms | 1.8 MB |
-| Slow | runtime | 3.6 ms | 52 KB |
-
-Weighted by how often each tier runs, the process walk is the largest single
-consumer of CPU on a busy host, and by a wide margin the largest consumer of
-*memory*: 39 MB of allocation every medium tick, which is most of the garbage
-the service produces. `ProcessCollector` and `VirtCollector` each walk the whole
-process table separately, and identity fields that cannot change for the life of
-a PID are re-read on every walk.
+The cost of the process walk grows with the number of processes on the host.
+`ProcessCollector` and `VirtCollector` each walk the whole process table
+separately, and identity fields that cannot change for the life of a PID are
+re-read on every walk.
 
 `pkg/collector/gopsutil.go` makes gopsutil cache the boot time, which both walks
 need for every process. The cost is that a container's or VM's uptime can be off
@@ -599,8 +584,8 @@ decision about what the dashboard promises rather than a saving to be taken
 quietly.
 
 gopsutil reads `/etc/lsb-release` when it exists and otherwise **forks
-`/usr/bin/lsb_release`**, a Python script on Debian, which costs tens of
-milliseconds per tick on a host without that file.
+`/usr/bin/lsb_release`**, a Python script on Debian, on every
+tick on a host without that file.
 
 `platformInformation` in `host.go` short-circuits exactly the case where
 gopsutil would fork **and** its answer is fully determined by files that can be
@@ -610,9 +595,9 @@ The reported values are identical: the point release from
 `/etc/debian_version`, which is what gopsutil returns and is *not* what
 os-release's `VERSION_ID` says.
 
-**Split on the property, not on the path.** The same sysfs tree holds fixed
-identity and live state side by side: DIMM *topology* cannot change, a DIMM
-*temperature* changes constantly, and both live under the same directory.
+**Split on the property, not on the path.** Fixed identity and live state both come
+from `/sys`: DIMM *topology* (`/sys/firmware/dmi`) cannot change, a DIMM
+*temperature* (`/sys/class/hwmon`) changes constantly.
 "It is under `/sys`" is not a reason to cache anything.
 
 ### The DIMM inventory is read once; its temperatures are not
@@ -638,7 +623,7 @@ There is a test that removes the sensor between two collections and asserts the
 reading goes to zero while the module stays; it fails if the copy is removed.
 
 **What is deliberately still re-scanned every tick:** which hwmon devices *are*
-DIMM sensors. That discovery is about a third of the collector and looks like
+DIMM sensors. That discovery costs work on every tick and looks like
 the same kind of invariant — a `name` file under sysfs, read to decide what to
 read next. It is not one. Sensors appear *after* startup: an operator can load
 `jc42` or `spd5118`, or instantiate an spd5118 device, at any time. go-sysmon
@@ -980,7 +965,7 @@ how much it is using.
 
 | Field | Source | What it tells you |
 |---|---|---|
-| `cpu_limit_cores` | `cpu.max` | The quota in whole cores; 0 is unlimited |
+| `cpu_limit_cores` | `cpu.max` | The quota in cores, which may be a fraction; 0 is unlimited |
 | `nr_throttled` / `nr_periods` / `throttled_percent` | `cpu.stat` | How often the kernel ran the container out of quota and stopped it. **A container can average well below its limit and still be throttled in bursts** — this is the usual explanation for latency that CPU usage does not account for |
 | `throttled_usec` | `cpu.stat` | Total time spent stopped |
 | `cpu_set` | `cpuset.cpus.effective` | CPU affinity; a narrow mask caps throughput regardless of quota |
@@ -1206,8 +1191,8 @@ say `control_d`, hosts VMs.
 
 ### What the runtime check costs
 
-A scan lists the nine binary directories and stats about a dozen other paths:
-roughly a millisecond, most of it listing `/usr/bin`. Collection can run every
+A scan lists the nine binary directories and stats about a dozen other paths.
+Collection can run every
 500 ms, so the scan is reused for **30 seconds**. That bounds how long a newly
 installed but idle runtime goes unnoticed, which is shorter than it takes to
 install one and then look at the dashboard.
@@ -1225,8 +1210,8 @@ come from the same medium-tier scan, and the refresh re-judges that scan
 rather than repeating it. So a container appears in the tab's data and makes
 the tab present in the same snapshot; there is no moment when the dashboard
 holds a running workload behind a hidden tab. Rescanning workloads on every
-snapshot would make the whole collector fast-tier — tens of milliseconds of
-process walking per tick on a host with a thousand processes — to learn earlier
+snapshot would make the whole collector fast-tier — a process walk on
+every tick — to learn earlier
 about a workload the panel could not show yet anyway.
 
 ### Virtualization in the API and the GUI
@@ -1322,7 +1307,7 @@ reported as `/`, so the gap is visible.
 ### Why the disk-usage query is asynchronous
 
 The runtime's disk usage query walks every layer, volume and cache entry. On a
-host with a large image library it can take most of a minute. A snapshot must
+host with a large image library it can take a long time. A snapshot must
 never block on that, so the query runs on a background goroutine at most once
 every five minutes, with a 60 s timeout, and each snapshot serves the last
 completed result. Engine details (`/info`) are cheap and are collected inline.
@@ -1352,7 +1337,7 @@ left. It exists because a bay can be faulted while every block device the kernel
 sees reads healthy: the drive sits behind a RAID controller, and the BMC is the
 one component that sees the bay.
 
-It polls once a minute at any snapshot interval, and a whole poll is bounded
+It polls at most once a minute, and a whole poll is bounded
 at two minutes. A one-shot CLI command waits for its poll to finish before it
 takes the reading it prints. The result is the snapshot's `drive_slots` field,
 the **Drive bays** card on the Storage tab, the `drive_slot_fault` alert and the
@@ -1421,7 +1406,7 @@ function that refuses any command not on this list before it reaches the device:
 | `0x04` Sensor | `0x2D` | Get Sensor Reading |
 
 The collector walks the SDR repository for sensors the BMC owns of sensor type
-`0x0D`, Drive Slot. It reads each one's state, and stops after 1024 records.
+`0x0D`, Drive Slot. It reads each one's state. A repository of more than 1024 records fails the reading.
 A sensor whose reading is unavailable, or whose scanning the BMC has disabled,
 is reported with no health and raises no alert: its state bits may be stale.
 Its `state` says which (`reading unavailable` or `sensor scanning disabled`).
@@ -1436,8 +1421,8 @@ Its `state` says which (`reading unavailable` or `sensor scanning disabled`).
 | `id` | The bay's stable identity. For Redfish it is the drive's canonical `@odata.id` path, such as `/redfish/v1/Systems/1/Storage/SAS/Drives/0`, or the link it was read from when the BMC omits `@odata.id`. It is not the Drive `Id`, which is unique only within its collection, so two controllers can each have a drive `0`. For IPMI it is the sensor's name. It is the UI row key, the metric label and the alert resource. |
 | `slot` | The label printed on the chassis: Redfish `PhysicalLocation.PartLocation.ServiceLabel`, then the drive's `Name`, then its `Id`, then the last segment of `id`. |
 | `present` | A drive is in the bay. In Redfish this is any `Status.State` other than `Absent`. |
-| `health` | `ok`, `warning`, `critical`, or empty when unknown. An empty bay and an unreadable sensor have no health. |
-| `state` | The source's own words. For Redfish this is `Status.State`. For IPMI it is the asserted offsets, comma-separated (`Drive Presence, Drive Fault`). |
+| `health` | `ok`, `warning`, `critical`, or empty when unknown. An empty bay, an unreadable sensor and an IPMI sensor that reports only presence have no health. |
+| `state` | The source's own words. For Redfish this is `Status.State`. For IPMI it is the asserted offsets, comma-separated (`Drive Presence, Drive Fault`), or `Device Present` or `Device Absent` for a sensor that reports only presence. |
 | `fault` | The fault LED. In Redfish this is Health `Critical`. In IPMI it is the Drive Fault or In Failed Array offset. |
 | `failure_predicted` | The drive predicts its own failure, and its health is at least `warning`. |
 | `rebuilding` | A rebuild or remap is in progress. |

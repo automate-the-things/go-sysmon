@@ -173,8 +173,10 @@ suits a shared host. Drop it to 1000 on a machine with cores to spare.
 sudo systemctl reload go-sysmon.service
 ```
 
-A reload applies alert, fleet and Prometheus changes without a restart. The TLS
-files and the BMC settings need a restart. The service passes the listen address
+A reload applies alert, Prometheus and most fleet changes without a restart.
+These need a restart: the server's TLS files, `server.trusted_proxies`,
+`server.watch`, the BMC settings, and every `fleet.tls` setting except
+`require_tls`. The service passes the listen address
 and the interval from `sysmon.env` as flags, and flags win, so `server.addr` and
 `server.interval_ms` in `sysmon.yaml` have no effect here. Every key is in the
 [configuration reference](../configuration/user.md).

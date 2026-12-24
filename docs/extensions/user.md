@@ -121,8 +121,8 @@ The items read `--` until the first reading arrives. CPU then reads `-` until a
 core's usage has been measured, which takes a second reading. GPU rows appear
 only when the machine reports a GPU.
 
-Below the numbers, **Open Monitor** brings the window back and **Quit** exits
-the app.
+Below the load are **Open Monitor**, which brings the window back, and
+**Quit**. GPU rows come after **Quit**.
 
 ### Closing the window
 

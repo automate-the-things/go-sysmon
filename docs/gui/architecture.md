@@ -136,9 +136,10 @@ it is served `immutable`.
 
 The stock ECharts `dark` theme is not used: it ships as a UMD bundle that
 re-imports the full build, which would undo the tree shaking. Instead
-`chartPalette()` (`src/lib/palette.ts`) returns every colour a chart draws for
-the current theme: the surface colours (axes, gridlines, tooltip chrome, the
-gauge track), the usage colours and the series colours. The chart components
+`chartPalette()` (`src/lib/palette.ts`) returns the chart colours for the
+current theme: the surface colours (axes, gridlines, tooltip chrome, the gauge
+track), the usage colours and the default series colours. On a live chart, a
+panel can override a line's colour with `SeriesConfig.color`. The chart components
 take the palette as an input and rebuild their option when it changes. The
 contrast each colour must meet is in
 [engineering.md](engineering.md#chart-colours).

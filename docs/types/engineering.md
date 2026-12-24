@@ -31,6 +31,18 @@ otherwise. Do not edit either file:
 [GUI architecture](../gui/architecture.md#wire-types-and-frame-validation)
 describes how the schema is used and how strict it is.
 
+`make generate` runs `cmd/tsgen` with its defaults:
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `-source` | `pkg/types/types.go` | Go file to read |
+| `-out` | `cmd/sysmon/frontend/src/lib` | Directory to write both files to |
+
+Both paths are relative to the directory you run it from.
+`make check-generated` writes to a temporary directory with `-out` and compares
+the result with the committed files. The command exits `0` when the files are
+written, `1` when generation fails, and `2` for a bad command line.
+
 ## The wire contract
 
 ### Names
@@ -62,15 +74,23 @@ type names.
 
 ### Units
 
-The name carries the unit: `_bytes`, `_mib`, `_percent`, `_mhz`, `_celsius`,
-`_w` (watts), `_v` (volts), `_ms`, `_seconds`, `_mts` (megatransfers per
-second). A percentage runs from 0 to 100. Times are RFC 3339 strings. These
-fields need more than their name:
+The name carries the unit: `_bytes`, `_mib`, `_percent`, `_mhz`, `_celsius` and
+`_c`, `_w` (watts), `_v` (volts), `_dbm`, `_ns`, `_us` and `_usec`
+(microseconds), `_ms`, `_sec` and `_seconds`, `_minutes`, `_hours`, `_mts`
+(megatransfers per second). A field ending in `_rate` is per second. A
+percentage normally runs from 0 to 100, but some can pass those limits. The
+`cpu_percent` of a container, a virtual machine or a process is a percentage of
+one core and can exceed 100. An NVMe drive used past its rated endurance can
+report a `wear_level_percent` above 100, and its `life_remaining_percent` is
+then below 0. Times are RFC 3339 strings, except the Unix times in the table.
+These fields need more than their name:
 
 | Field | Unit |
 |---|---|
 | `host.uptime` | seconds |
 | `host.boot_time` | Unix timestamp in seconds |
+| `virtualization.runtime.images[].created_unix` | Unix timestamp in seconds |
+| `start_ms`, `end_ms` and each point's `t` in a history response | Unix timestamp in milliseconds |
 | `cpus[].cache_size` | kilobytes |
 | `memory.swap_in_pages`, `memory.swap_out_pages` | pages since boot; multiply by `memory.page_size_bytes` |
 | `memory.dimms[]` voltages and `temperature` | volts, degrees Celsius |
@@ -107,13 +127,15 @@ list in any payload encodes as `null`.
 ### Absent, zero and unknown
 
 A zero is a reading unless the type says otherwise. A value that was not
-measured is marked in one of three ways, and a consumer must check the marker
+measured is marked in one of four ways, and a consumer must check the marker
 before it uses the value:
 
 - **An `available` flag beside the value.** When the flag is false the numbers
   it covers are zero and mean unknown, not idle or empty.
 - **An absent field.** The field is not in the JSON.
 - **An empty string** where the type says that empty means unknown.
+- **A zero** where the field's comment says that zero means unknown, such as a
+  fleet node's `cpu_count` and `memory_total_bytes`.
 
 | Flag | Covers |
 |---|---|

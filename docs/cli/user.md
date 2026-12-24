@@ -34,14 +34,16 @@ window opens; anywhere else you get `overview`.
 | Keep a log | `sysmon --log-file ~/sysmon.log --log-level debug cpu` |
 | Run the dashboard | `sysmon serve --addr :8080` ([server/user.md](../server/user.md)) |
 
-Every verb and flag, and what each verb prints, is in [cli.md](cli.md).
+Every verb, its flags and what it prints are in [cli.md](cli.md). The flags of
+`serve` and `healthcheck` are in [server/cli.md](../server/cli.md).
 
 ## Troubleshooting
 
 - **A value shows `-`.** It is a rate the second reading could not measure, not
   zero. With `--refresh`, the first frame always shows `-` for CPU usage.
-- **Health columns on `storage` are empty.** SMART was refused. `sysmon doctor`
-  says whether it is file permissions or a missing capability, and what fixes it.
+- **`storage` shows no `SMART:` line for a disk.** SMART was refused, or the
+  device has none to report. For a refusal, `sysmon doctor` says whether it is
+  file permissions or a missing capability, and what fixes it.
 - **`containers` or `vms` is empty.** The first line says whether the node has
   a runtime or hypervisor at all, or why that is unknown.
 - **`images` is slow.** It walks every layer through the runtime's API; several
@@ -50,5 +52,5 @@ Every verb and flag, and what each verb prints, is in [cli.md](cli.md).
   for detail on stderr.
 - **`sysmon` fails to start with a missing shared library.** You are running the
   desktop build on a host without GTK/WebKit; use `sysmon-server`.
-- **Output cut by `| head`.** The command exits non-zero on the closed pipe;
-  that is expected.
+- **Output cut by `| head`.** The closed pipe can end the command early with a
+  non-zero status; that is expected.

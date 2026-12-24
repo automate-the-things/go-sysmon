@@ -18,7 +18,7 @@ this feature, and no Go identifier exists to call. The entry points are:
 
 `make deploy` depends on `build-server`, so the binary is always rebuilt from
 the working tree before it ships. Running the script directly does not build;
-it requires `bin/sysmon-server` to exist and exits 2 if it does not.
+it requires `BINARY` to exist and be executable, and exits 2 if it is not.
 
 ## Configuration
 
@@ -77,9 +77,11 @@ than changing it.
    direct `install` to the live path fails with `ETXTBSY` while the old binary
    is running; the rename succeeds because the running process keeps its inode
    until it exits.
-6. **Nothing is written outside `BIN_DIR`, `CONF_DIR`, the unit path and a
-   `mktemp -d` staging directory**, and the staging directory is removed by an
-   `EXIT` trap whether the script succeeds or fails.
+6. **The script writes files only in `BIN_DIR`, `CONF_DIR`, the unit path and a
+   `mktemp -d` staging directory.** Apart from files, it creates the service
+   account when it is missing, enables the unit at boot (a link) and restarts
+   the service. An `EXIT` trap removes the staging directory whether the script
+   succeeds or fails.
 7. **The service runs as an unprivileged account with exactly two capabilities**,
    `CAP_SYS_ADMIN` and `CAP_DAC_OVERRIDE`, in both the ambient and the bounding
    set, plus the `disk` group. See

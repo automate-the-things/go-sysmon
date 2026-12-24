@@ -6,8 +6,9 @@ The format is based on [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.
 and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html).
 
 Changes waiting for the next release are kept as fragments in `changelog.d/`,
-one file per change named `<issue>-<slug>.md`. Each release folds them into
-its own section.
+one file per feature named `<feature>.md`, after the feature's row in
+[docs/SPEC.md](docs/SPEC.md). A later change to the same feature extends that
+file. Each release folds the fragments into its own section.
 
 ## [0.3.7-alpha] - 2026-11-30
 

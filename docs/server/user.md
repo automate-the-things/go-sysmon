@@ -235,10 +235,13 @@ container; there it is harmless unless something runs the probe.
 - linux/amd64 and linux/arm64.
 - Debian-based. The binary links glibc, because NVIDIA GPU support needs CGO,
   so a musl base such as Alpine would need a separate toolchain.
+- Built without the `prometheus` tag. It serves `/metrics`, and does not push to
+  Prometheus or chart history; see
+  [which builds keep history](../prometheus-metrics/user.md#which-builds-keep-history).
 
 Only the server build is containerised. The desktop build links GTK and WebKit
 for a native window, which is meaningless without a display and would add
-around 120 shared libraries.
+many shared libraries.
 
 To build the image yourself:
 
@@ -332,7 +335,8 @@ assets, no config, no database and no runtime are needed on the target.
 ### Which binary
 
 `make build` produces two binaries from the same source, with the same
-subcommands and the same dashboard. They differ only in what they link.
+subcommands and the same dashboard. They differ in their build tags, and so in
+what they link and which features they carry.
 
 | | `bin/sysmon` | `bin/sysmon-server` |
 |---|---|---|
@@ -358,7 +362,7 @@ anywhere to see what that build can do on that machine.
 
 You need:
 
-- **Go**, the version `go.mod`'s `toolchain` directive pins. Go downloads it for
+- **Go**, at least the version `go.mod`'s `go` directive names. Go downloads it for
   you.
 - **Node.js**, the LTS release in `.node-version`, which builds the embedded
   dashboard.
@@ -528,16 +532,10 @@ AmbientCapabilities=CAP_SYS_ADMIN CAP_DAC_OVERRIDE
 CapabilityBoundingSet=CAP_SYS_ADMIN CAP_DAC_OVERRIDE
 ```
 
-- The disk group opens `/dev/sdX`.
-- `CAP_SYS_ADMIN` lets the service make the NVMe and MegaRAID SMART
-  passthroughs.
-- `CAP_DAC_OVERRIDE` lets it open the `root:root` `/dev/nvmeN` and `/dev/ipmi0`
-  nodes.
-
-The shipped unit leaves out `CAP_SYS_RAWIO`, so directly attached SATA drives
-read `unreadable` ([Privileges](../deployment/architecture.md#privileges)). You
-can also accept the reduced detail: `sysmon doctor` tells you exactly what you
-lost. RAPL energy readings need read access to `/sys/class/powercap/`.
+[Privileges](../deployment/architecture.md#privileges) says what each line
+opens, and why directly attached SATA and SAS drives still read `unreadable`.
+You can also accept the reduced detail: `sysmon doctor` tells you exactly what
+you lost. RAPL energy readings need read access to `/sys/class/powercap/`.
 
 ### Logging
 
@@ -549,13 +547,8 @@ sysmon-server serve > /tmp/sysmon.log                        # empty file
 sysmon-server serve --log-file /var/log/sysmon/server.log    # what you wanted
 ```
 
-| Flag | Default | What it does |
-|---|---|---|
-| `--log-file` | *(none)* | Writes to this path instead of stderr. Parent directories are created. The file is appended, never truncated, so a restart keeps the history that explains why the last run stopped |
-| `--log-level` | `info` | `debug`, `info`, `warn`, `error` |
-| `--log-format` | `text` | `text`, or `json` for log aggregators |
-
-All three are global — every subcommand honours them, not just `serve`. Under
+`--log-file` appends, so a restart keeps the earlier log. It, `--log-level` and
+`--log-format` are [global flags](../cli/cli.md#global-flags). Under
 systemd, leave `--log-file` off and let the journal take stderr
 (`journalctl -u sysmon -f`).
 

@@ -95,7 +95,7 @@ actually wrote. `CONF_DIR` moves `sysmon.env` only: the service reads
 ### Running the script without Make
 
 Everything arrives in the environment, so the script stands alone. It does not
-build, and requires `bin/sysmon-server` to exist:
+build, and requires the binary, `bin/sysmon-server` by default, to exist:
 
 ```bash
 make build-server
@@ -104,6 +104,28 @@ HOST=metrics.example.com SSH_USER=deploy bash scripts/deploy.sh
 
 The script reads the account from `SSH_USER`; `make deploy` fills that in from
 `USER`. Leave it unset to use the account `ssh` picks.
+
+Two variables choose the files it ships:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `BINARY` | `bin/sysmon-server` | Server binary to install |
+| `UNIT_SRC` | `deploy/go-sysmon.service` | systemd unit file to install |
+
+Give both relative to the repository root; an absolute path does not work.
+Whatever the source name, the binary is installed as `sysmon-server` in
+`BIN_DIR`, and the unit is installed as `UNIT_NAME`. `make deploy` rebuilds only
+`bin/sysmon-server`, so build any other `BINARY` yourself first.
+
+- A missing or non-executable `BINARY` stops the script with exit code `2`.
+- A missing `UNIT_SRC` is found only when the files are copied, and the script
+  then exits with code `1`.
+- When `BIN_DIR`, `CONF_DIR` or `SVC_USER` is not the default, the script
+  replaces the default paths and account in the unit. A unit of your own must
+  use those defaults (`/usr/local/bin/sysmon-server`, `/etc/go-sysmon`,
+  `User=sysmon`, `Group=sysmon`) for the replacement to work.
+
+[Deployment engineering](engineering.md) lists every variable.
 
 ## `make deploy-binary`
 
@@ -173,14 +195,4 @@ it from:
 /usr/local/bin/sysmon-server doctor
 ```
 
-To remove it completely:
-
-```bash
-sudo systemctl disable --now go-sysmon.service
-sudo rm /etc/systemd/system/go-sysmon.service /usr/local/bin/sysmon-server
-sudo rm -rf /etc/go-sysmon
-sudo systemctl daemon-reload
-sudo userdel sysmon
-```
-
-Nothing else was written, and there is no data to clean up.
+To remove it completely, see [Removing it](user.md#removing-it).

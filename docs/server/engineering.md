@@ -1,10 +1,14 @@
 # Server — implementation contract
 
-> **Status: NORMATIVE** · Scope: `pkg/server`, `cmd/sysmon/cmd_serve.go`, `serve_*.go`, `pkg/config`, `pkg/alert`, `pkg/metrics`, `pkg/prom`, and the exported surface of `pkg/fleet`, `pkg/nodename` and `pkg/outbound` · Last verified: 2026-12-23
+> **Status: NORMATIVE** · Scope: `pkg/server`, `cmd/sysmon/cmd_serve.go`, `serve_*.go`, `pkg/delta` · Last verified: 2026-12-23
 > Conflicts with this document are defects. Fix them here first.
 
 Design, TLS, headers and deadlines are in [architecture.md](architecture.md);
 endpoints in [api.md](api.md). This page is the contract a change must keep.
+The packages the server uses have their own contracts:
+[configuration](../configuration/engineering.md),
+[alerts](../alerts/engineering.md), [fleet](../fleet/engineering.md) and
+[metrics](../prometheus-metrics/engineering.md).
 
 ## Exported surface
 
@@ -28,120 +32,21 @@ endpoints in [api.md](api.md). This page is the contract a change must keep.
 A worked example of embedding the server is under
 [Embedding](#embedding).
 
-### Configuration package
+### Delta package
 
-`pkg/config`:
+`pkg/delta` compares two snapshots and describes the difference as a patch. The
+format is in [The patch format](architecture.md#the-patch-format).
 
-| Name | Role |
+| Name | Contract |
 |---|---|
-| `Config`, `Server`, `Alerts`, `Override`, `Fleet`, `FleetTLS`, `Peer`, `Prometheus`, `BMC` | The decoded settings |
-| `Defaults` | The built-in defaults |
-| `NewLoader`, `Loader.SetFlag`, `Loader.Load` | Merge the layers and report which one supplied each key |
-| `NewManager`, `Manager.Current`, `Manager.Reload`, `Manager.Watch`, `Manager.View` | Hold the live configuration, swap it, watch the file, and build the settings view. `Reload` returns the changed boot-only keys it deferred |
-| `Manager.OnValidate`, `Manager.OnReload` | Register a `Validator`, which can refuse a configuration before it is published, and an `Applier`, which pushes it into a component after |
-| `ParseTrustedProxies`, `RedactPeerView`, `CheckHistoryCadence`, `ReservedLabelNames` | Proxy parsing, peer-settings redaction, the history cadence check, and the names an external label may not use |
+| `Tree`, `Decode` | A decoded JSON value, and the function that reads one. Numbers keep their original text, so a large counter loses no precision |
+| `Diff(before, after)` | Returns the `Patch` that turns one tree into the other, or nil when they are equal |
+| `Apply(tree, patch)` | Returns the patched tree and leaves its input unchanged. A nil patch returns the input. A patch that does not fit is an `ApplyError`, never a partly patched tree; start again from a whole snapshot |
+| `Encode(patch)` | Renders a patch as the JSON sent to clients |
+| `Patch`, `KeyedPatch` | One node of a patch, and the patch of an array whose elements have an identity |
+| `ArrayKeys()` | A copy of the table that names the identity field of each such array |
 
-A reload swaps the pointer `Manager.Current` returns. Long-lived components
-read it each cycle rather than keeping a copy. The configuration is published
-before the appliers run, so an applier that refuses it returns an `ApplyError`
-with the new values already in the settings view.
-
-The withheld settings are listed once, in `withheld` in `pkg/config/keys.go`.
-
-A file that cannot be used is reported as a typed error
-(`pkg/config/errors.go`), such as `ConfigParseError`, `ConfigUnreadableError`,
-`ConfigEmptyError`, `RetiredConfigKeyError`, `IntervalBelowFloorError` and
-`TrustedProxyError`.
-
-### Alert package
-
-`pkg/alert` evaluates the [alert rules](../alerts/user.md#rules):
-
-| Name | Role |
-|---|---|
-| `New`, `Evaluator` | The evaluator. It holds the state that spans snapshots, such as when an alert was first seen, and starts empty in each process |
-| `Evaluator.Evaluate` | Takes the thresholds, a snapshot and the time, and returns the firing alerts |
-| `Evaluator.Raise`, `Evaluator.Clear` | Raise and clear an alert decided outside a snapshot, such as `history_cadence_unchartable` |
-| `RAIDNotOperational` | Whether an array state means it serves no I/O. The rule and the fleet roll-up share it |
-| `Rule*` constants, `CategoryHost` | The rule names, and the Host tab's category |
-
-### Fleet packages
-
-The design is in [Fleet architecture](../fleet/architecture.md). `pkg/fleet`:
-
-| Name | Role |
-|---|---|
-| `New`, `Poller`, `Poller.Run` | Poll the peers until told to stop. `ConfigFunc` and `LocalFunc` supply the configuration and this node's own readings |
-| `Poller.View`, `Poller.Rollup`, `Poller.Nodes`, `Poller.Subtree` | Build the answers of the fleet endpoints |
-| `Poller.PeerSnapshot`, `Poller.PeerConfig`, `Poller.RelayHistory`, `Poller.Resolve` | Drill in, and route a request to the child that owns a node |
-| `Poller.Observe`, `Poller.GateHistory` | Hand each history reading to a `Reading` function, and let a `HistoryGate` refuse a peer |
-| `Poller.SetClient`, `Poller.SetPollInterval` | Replace the HTTP client and override the poll interval, not below `MinPollInterval` |
-| `ParseQuery`, `ParseNames`, `ParseAncestry`, `ParseBudget` | Parse the request parameters and tree headers |
-| `Summarize`, `LocalSummary`, `HistorySnapshot` | Reduce a snapshot to a summary or a history payload |
-
-Failures are typed: `UnknownPeerError`, `NoReadingError`, `PeerMovedError`,
-`PeerStatusError`, `PeerRequestError`, `PlaintextPeerError`,
-`NameConflictError`, `FleetLoopError`, `TreeTooDeepError`, `SubtreeInvalidError`,
-`RelayStatusError` and others in the same package.
-
-`pkg/nodename`: `Validate` checks a node name and returns an `InvalidError`;
-`Rule` is the rule in words and `Quote` prints a refused name safely.
-
-`pkg/outbound`: `NewClient` and `NewTLSClient` build the HTTP clients that refuse
-a redirect off the configured endpoint, through `Check`, with a `RedirectError`.
-`TLS` holds the certificate settings.
-
-### Metrics packages
-
-What the operator sees is in
-[Prometheus and history](../prometheus-metrics/user.md).
-
-`pkg/metrics`: `Write` emits every host series of a snapshot to a `Sink`, for
-`/metrics` and remote write alike. `TextWriter` is the sink that renders the
-text format, and `SampleSink` (`prometheus` tag) the one that feeds remote
-write. `Bool01` turns a boolean into 0 or 1.
-
-`pkg/prom`:
-
-| Name | Role |
-|---|---|
-| `NewExporter`, `Exporter.Run`, `Exporter.Submit`, `Exporter.Stats` | Sample this node, queue peers' readings, push, and report delivery health |
-| `NewWriter`, `Writer.Write`, `NewBuilder` | Send one remote-write request, and assemble its series |
-| `NewQuerier`, `Querier.QueryRange`, `Querier.Lookback`, `Querier.RateGap` | Read a range back, and measure the lookback and the sample spacing |
-| `Catalog`, `Lookup`, `Metric.Expr` | The fixed catalog and its PromQL |
-| `ValidateRange`, `StepFor` | Check a range and choose its step |
-
-Failures are typed: `RemoteWriteError` (with `Retryable`), `RequestError`,
-`QueryError`, `DecodeError`, `UnknownMetricError`, `UnknownNodeError`,
-`InvalidRangeError`, `LookbackUnpublishedError` and others in
-`pkg/prom/errors.go`. A configuration whose readings would be too far apart to
-chart is a `config.HistoryCadenceError`.
-
-- **The text exposition is written directly**, not through the Prometheus client
-  library. Every value is a plain gauge or counter already held in finished
-  form, so the library would add a large dependency tree for no gain. Label
-  values come from the host, so they are escaped as the format specifies:
-  backslash, double quote and line feed become `\\`, `\"` and `\n`, and every
-  other byte, including non-ASCII UTF-8, is written verbatim. `HELP` text
-  escapes only backslash and line feed.
-- **The remote-write protobuf is written by hand**, which keeps the Prometheus
-  server module out of the build. The encoder is pinned against golden bytes
-  produced by the real `prompb` encoder (`pkg/prom/testdata/`).
-- **Peer readings are queued for the exporter** and dropped, counted, when the
-  queue is full, so a slow Prometheus cannot slow the poller.
-- **A redirect that changes the request's method is refused.** Go follows a 301,
-  302 or 303 answering a `POST` with a `GET` and no body (RFC 9110 §15.4), so
-  the write would be reported as successful and the batch lost. 307 and 308 keep
-  the method and body and are followed.
-- **The two build shapes are guarded.** One import in one untagged file would put
-  `pkg/prom` back into the desktop binary and still compile.
-  `TestPrometheusTagExcludesProm` walks the import graph with build constraints
-  applied and fails if `cmd/sysmon`, `pkg/server` or `pkg/metrics` can reach
-  `pkg/prom` without the tag. `TestPrometheusTagIncludesProm` requires
-  `cmd/sysmon` to import `pkg/prom` directly when the tag is set, because it
-  reaches the package through `pkg/server` regardless. `make test` runs the suite
-  in both shapes and `make build-both` compiles both. See
-  [Build shapes](../testing/architecture.md#build-shapes).
+Failures are typed: `DecodeError`, `EncodeError` and `ApplyError`.
 
 ### Supervision packages
 
@@ -419,5 +324,6 @@ generated in the test. `architecture_test.go` guards the import rule;
 - `GET /metrics` serves the latest snapshot in every build. A build with the
   `prometheus` tag adds the exporter's health while it is pushing.
 - systemd: `READY=1`, status text and watchdog pings via `sd_notify` when the
-  unit provides a notification socket; absent a socket the server runs
-  unwatched and warns.
+  unit provides a notification socket. Without one the server runs unwatched
+  and logs no warning. A socket it cannot open is logged as a warning, and the
+  server runs unwatched.

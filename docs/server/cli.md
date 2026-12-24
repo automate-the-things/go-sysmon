@@ -5,8 +5,8 @@
 
 The server has two verbs: `serve`, and `healthcheck`, which probes a running
 `serve`. The other verbs and the global flags are in
-[cli/cli.md](../cli/cli.md); the server-only configuration keys are in
-[engineering.md](engineering.md#configuration).
+[cli/cli.md](../cli/cli.md); the configuration keys are in
+[Configuration](../configuration/user.md#every-key).
 
 ## `sysmon serve`
 

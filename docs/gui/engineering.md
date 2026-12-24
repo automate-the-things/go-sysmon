@@ -154,8 +154,8 @@ them. The contrast suite measures the tokens on every surface the rule covers:
 4.20-4.26:1 on it in the light theme. A tile nested inside a card (the GPU, NPU
 and SMART detail tiles, the Overview pressure tiles) sits on `base-100` with a
 `base-300` border, not on a `base-300` fill. The text that does sit on
-`base-300` (a `DataTable` header, the DNS line on the page background) is
-`base-content` at `/70` or stronger: `/60` is 4.45:1 there. The contrast suite
+`base-300` (a `DataTable` header) is `base-content` at `/70` or stronger: `/60`
+is 4.45:1 there. The contrast suite
 walks every tab of a fully populated fixture and fails on any semantic colour
 painted over `base-300`, or any text there below AA.
 
@@ -219,10 +219,13 @@ being darker.
 ### Chart colours
 
 **A canvas inherits nothing from the stylesheet.** A theme switch repaints every
-daisyUI surface and leaves an ECharts axis the colour it was built with. So every
-colour a chart draws lives in a palette keyed by theme (`src/lib/palette.ts`),
-and the components take it as an input. That includes text: a gauge letters its
-own percentage through `usageEchartsColor()`, which no CSS rule can reach.
+daisyUI surface and leaves an ECharts axis the colour it was built with. So the
+axis, gridline, tooltip, gauge and default series colours live in a palette keyed
+by theme (`src/lib/palette.ts`), and the components take it as an input. That
+includes text: a gauge letters its own percentage through `usageEchartsColor()`,
+which no CSS rule can reach. On a live chart, a panel can set a line's colour
+itself (`SeriesConfig.color`). Some GPU and NPU lines pass a palette colour; the
+others name a fixed colour, which is the same in both themes.
 
 | kind | bar | why |
 |---|---|---|

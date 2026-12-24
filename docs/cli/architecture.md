@@ -15,7 +15,7 @@ testable against a fixture snapshot without touching hardware.
 | Function            | Renders                                             |
 |---------------------|-----------------------------------------------------|
 | `RenderOverview`    | Everything, summarised                              |
-| `RenderHost`        | Hostname, OS, kernel, BIOS, board                   |
+| `RenderHost`        | Hostname, OS, kernel, uptime, boot time             |
 | `RenderCPU`         | Topology, per-core usage, temperatures, voltages    |
 | `RenderMemory`      | RAM and swap, plus the DIMM table                   |
 | `RenderStorage`     | Per-disk detail with SMART and NVMe health          |
@@ -33,9 +33,8 @@ layout in error handling. The package uses the `errWriter` pattern from
 Effective Go instead: a wrapper that records the first failure and turns
 subsequent writes into no-ops. The renderer checks once, at the end.
 
-This is not pedantry. `sysmon storage | head -5` closes the pipe partway
-through, and without propagation the command exits 0 having silently failed to
-print most of its output.
+Without that check, `sysmon storage > file` on a full disk would exit 0 with
+part of its output missing.
 
 ## Formatting helpers
 
@@ -46,14 +45,15 @@ In `pkg/cli/format.go`:
 - `FormatPercent` — a float to `X.X%`
 - `formatBar` — an ASCII bar out of block characters
 - `formatHours` — hours to years and days, for power-on time
-- `formatDataUnits` — NVMe data units, which are 512KB each, to something readable
+- `formatDataUnits` — NVMe data units, which are 512,000 bytes each, to something readable
 - `formatTable` — column-aligned output with widths measured from the content
 
 ## JSON mode
 
-`--json` skips the renderer and encodes the snapshot straight to stdout. Both
-modes go through the same `collectSnapshot()` path, so the JSON and the text
-can never disagree about what was collected.
+`--json` skips the renderer and encodes the command's data to stdout: the whole
+snapshot for `overview`, the matching part for the other hardware commands.
+Both modes of a command collect in the same way, so the JSON and the text
+cannot disagree about what was collected.
 
 Logs go to stderr precisely so this works: `sysmon cpu --json | jq` stays clean
 no matter how much the collector has to say.
