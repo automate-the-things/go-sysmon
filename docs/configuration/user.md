@@ -42,7 +42,7 @@ some values.
 maps to no setting fails the load and names itself. So `peer:` for `peers:`, or
 `disk_full_pcnt:`, stops the start instead of leaving the fleet empty or the
 default threshold in force. A retired key is refused the same way, and the error
-names its replacement: `alerts.swap_pct` is now `alerts.swap_out_pages_per_sec`.
+names its replacement.
 
 **A zero or negative interval, timeout or batch size takes its default**, and
 the settings view then shows its source as `default`. A `server.interval_ms`
