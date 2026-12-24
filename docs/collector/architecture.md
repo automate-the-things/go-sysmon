@@ -39,8 +39,8 @@ type Collector interface {
 | Sub-collector      | Source          | What it reads                                     |
 |--------------------|-----------------|---------------------------------------------------|
 | `HostCollector`    | gopsutil, DMI   | Hostname, OS, kernel, board, BIOS, uptime         |
-| `CPUCollector`     | gopsutil, sysfs | Per-core usage, model, topology, flags, frequency |
-| `GPUCollector`     | NVML, sysfs     | NVIDIA, Intel and AMD utilisation, memory, thermals |
+| `CPUCollector`     | gopsutil, procfs, sysfs | Per-core usage, model, topology, flags, frequency |
+| `GPUCollector`     | NVML, sysfs     | NVIDIA and AMD utilisation, memory, thermals; Intel clocks and PCIe link |
 | `NPUCollector`     | sysfs, fdinfo   | Accelerators in the kernel accel class: residency, engine time, clocks |
 | `MemoryCollector`  | gopsutil, SMBIOS, ZFS kstat | RAM and swap usage, buffers, cache, ZFS ARC, per-DIMM hardware |
 | `DiskCollector`    | gopsutil, SMART | Partitions, I/O counters, SMART and NVMe health   |
@@ -683,8 +683,11 @@ that is missing or malformed marks that resource as unavailable.
 GPU thermals and power come from `GPUCollector`, not this one, because they
 arrive through a different interface per vendor:
 
-- NVIDIA through NVML, the vendor C library
-- Intel and AMD through sysfs under `/sys/class/drm/card*/`
+- NVIDIA through NVML, the vendor C library, in an `nvml` build; in the default
+  build through hwmon, where the driver registers a node
+- AMD through hwmon, under the card's directory in `/sys/class/drm/`
+
+For an Intel card the collector reads no temperature, fan speed or power.
 
 NVML reports the two GPU temperatures through different APIs:
 

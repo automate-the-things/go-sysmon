@@ -88,5 +88,6 @@ verify the certificate.
 ### Exit status
 
 `0` when `/readyz` answers `200`. `1` otherwise — not ready (`503`), refused,
-timed out, or a configuration that does not load — with one line on stderr:
-`Error: healthcheck <url>: <reason>`.
+timed out, or a configuration that does not load — with an error on stderr:
+`Error: healthcheck <url>: <reason>`. The URL is absent when the
+configuration does not yield one.

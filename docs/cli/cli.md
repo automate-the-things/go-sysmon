@@ -77,8 +77,9 @@ in.
 Without `--refresh`, each command that accepts it takes two readings 500 ms
 apart and prints the second, the way `top -n1` and `mpstat` do. CPU usage and
 every other rate (network, disk, swap paging) is the difference of two readings,
-so a single reading cannot show one. A figure the second reading still could not measure,
-such as a core whose `/proc/stat` line was malformed, prints as `-`, never as 0.
+so a single reading cannot show one. A core's CPU usage that the second reading
+still could not measure, for example because its `/proc/stat` line was
+malformed, prints as `-`, never as 0.
 
 The second reading also waits for the BMC's drive-bay poll to finish, so a slow
 BMC can delay the output, by at most two minutes.
@@ -176,17 +177,19 @@ sysmon memory --index 1
 
 ### storage
 
-Every disk with its model, capacity, usage and health: SMART status, NVMe wear
-level and remaining spare, estimated life left, temperature, power-on hours,
-total data read and written, media errors. Then the partition layout.
+Every disk with its model, capacity, usage and health: SMART status, temperature
+and power-on hours. An NVMe drive adds its wear level, remaining spare,
+estimated life left, total data read and written, and media errors. Then the
+partition layout.
 
 Reading SMART takes two things: opening the device node, and permission to send
-the drive a passthrough command. The `disk` group covers the first for nodes such as
-`/dev/sda`. The second needs `CAP_SYS_ADMIN` for NVMe and MegaRAID drives and
-`CAP_SYS_RAWIO` for directly attached SATA drives. Root has all of it. Being able to `cat`
-the device therefore does not mean SMART will work. Where it does not, the
-`SMART:` line is left out, the `Media Errors:` line shows zeros, and
-[`doctor`](#doctor) gives the reason. A temperature can still appear, because
+the drive a passthrough command. The `disk` group covers the first for nodes
+such as `/dev/sda`. The second needs `CAP_SYS_ADMIN` for NVMe and MegaRAID
+drives and `CAP_SYS_RAWIO` for directly attached SATA drives. Root has all of
+it. Being able to `cat` the device therefore does not mean SMART will work.
+Where it does not, the `SMART:` line is left out and [`doctor`](#doctor) gives
+the reason. The counts on the `Media Errors:` line are a reading only for an
+NVMe drive whose SMART data was read. A temperature can still appear, because
 the kernel may report it separately.
 
 | Flag | Type | Default | Description |
@@ -407,7 +410,9 @@ has one.
   controller)`.
 
 **How it picks the SMART remedy.** The remedy follows the reason the device
-gave. A refused *open* is file permissions, which the `disk` group fixes. A
+gave. A refused *open* is file permissions. The `disk` group fixes it for nodes
+such as `/dev/sda`. An NVMe drive is opened at its controller node, such as
+`/dev/nvme0`, which only root or a process with `CAP_DAC_OVERRIDE` can open. A
 refused *passthrough* is a capability check that no group membership satisfies.
 When devices fail for different reasons, the most common is shown and the rest
 are counted.

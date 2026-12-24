@@ -128,11 +128,12 @@ not something the file knows about.
 
 A reload that fails to parse, or whose file cannot be read at all, leaves the
 running configuration untouched and logs `config: SIGHUP reload failed, keeping
-previous settings`. A reload that parses but is rejected by a running component
-is different: it is already live for everything that accepted it, so it is
-logged as `config: reload applied, but some settings were rejected`. Until the
-file is corrected, `GET /api/config` then shows the new value while that
-component keeps its previous one.
+previous settings`, or `config: reload failed, keeping previous settings` when
+the file watcher triggered it. A reload that parses but is rejected by a
+running component is different: it is already live for everything that accepted
+it, so it is logged as `config: reload applied, but some settings were
+rejected`. Until the file is corrected, `GET /api/config` then shows the new
+value while that component keeps its previous one.
 
 ### What the file watcher reloads, and when
 
@@ -150,7 +151,7 @@ kernel's events, not from whether the file parses:
 | Renamed over or created (`IN_MOVED_TO`, `IN_CREATE`) | Reloads, once. A created file that is then written is held until closed, like any write. |
 | Removed or renamed away | Reloads: with no file the service runs on defaults, as it would have started. |
 | A symlink on the path is replaced or removed | Reloads the file the path now leads to, and moves the watches with it. |
-| The config file's own directory is deleted, moved or unmounted | Logs a warning and stops watching. `systemctl reload` still works. |
+| The config file's own directory is deleted or moved | Logs a warning and stops watching. `systemctl reload` still works. |
 
 **Symlinks are followed link by link.** When the config path is, or passes
 through, a symlink, the watcher resolves it one component at a time and watches

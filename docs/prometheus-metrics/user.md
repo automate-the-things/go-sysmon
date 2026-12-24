@@ -273,8 +273,8 @@ the batch would block newer ones behind it for nothing.
 Writes and history queries refuse a redirect that leaves the configured host or
 steps https down to plaintext. A receiver that answers 302 could otherwise move
 a node's metrics somewhere you never configured, with the write still reported
-as succeeding. An upgrade to https on the same host is allowed, since that is an
-ingress enforcing TLS.
+as succeeding. An upgrade to https is allowed when the host and any port in the
+URL stay the same, since that is an ingress enforcing TLS.
 
 They also refuse a redirect that **changes the request's method**. A proxy
 answering `/api/v1/write` with `302 -> /` would turn a batch of samples into a
@@ -489,7 +489,7 @@ and `make release-build` set it. The desktop builds and the container image do
 not, so they carry none of that code. `GET /metrics` is in every build.
 
 **The history endpoints exist in every build and answer the same shape.** A
-binary without the tag answers `/api/history/metrics` with `{"enabled":false}`
+binary without the tag answers `/api/history/metrics` with `"enabled": false`
 and HTTP 200, exactly what a node with no `query_url` returns. The dashboard
 hides its date picker on that answer.
 
@@ -505,9 +505,10 @@ comparable. Select `Live` and everything is the stream again: there is no
 historical mode to leave, only a range that is or is not set.
 
 - A **full-width banner** says the charts are not live, and names the window.
-- The banner also says what is **still** live. Gauges, tables and counters show
-  an instantaneous value and have no historical equivalent, so they keep
-  streaming.
+- The banner also says what the rest of the page shows. Gauges, tables and
+  counters have no historical equivalent, so they keep showing live values, or
+  the last snapshot received when the stream is down or the peer on screen is
+  unreachable.
 
 A chart with no recorded series — per-core CPU usage and GPU link throughput are
 collected but not exported — says so instead of carrying on streaming beside
@@ -527,8 +528,10 @@ GET /api/history?metric=disk_used&node=node-a&start=<ms>&end=<ms>[&step=<ms>]
 `metric` is a key from a fixed catalog; no caller can send a PromQL expression.
 `node` must be a valid node name, and this node's own or one in its fleet.
 
-Both answer `{"enabled": false}` on a node with no `query_url`, rather than 404:
-a standalone node is not a broken one. A range that matched nothing is `200`
+Both answer `"enabled": false` on a node with no `query_url`, rather than 404: a
+standalone node is not a broken one. With or without a `query_url`, a range for
+a node in a child aggregator's subtree is relayed to that child, and a name that
+two nodes carry is refused with `409`. A range that matched nothing is `200`
 with no series — a node that was switched off for the window genuinely has no
 data, and that is an answer rather than an error.
 
@@ -550,8 +553,8 @@ above the tabs, beside the question that produced it. Up to six at once.
 
 What is searched is every metric the dashboard can chart (the list
 `/api/history/metrics` returns) crossed with the disks, interfaces,
-GPUs and cores this node has now. A drive that was pulled yesterday is not
-offered.
+GPUs and cores the node on screen has now. A drive that was pulled
+yesterday is not offered.
 
 | State | What is shown |
 |---|---|

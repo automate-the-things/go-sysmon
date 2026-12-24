@@ -153,11 +153,11 @@ them. The contrast suite measures the tokens on every surface the rule covers:
 **`base-300` carries no semantic text.** The four status colours measure
 4.20-4.26:1 on it in the light theme. A tile nested inside a card (the GPU, NPU
 and SMART detail tiles, the Overview pressure tiles) sits on `base-100` with a
-`base-300` border, not on a `base-300` fill. The text that does sit on
-`base-300` (a `DataTable` header) is `base-content` at `/70` or stronger: `/60`
-is 4.45:1 there. The contrast suite
-walks every tab of a fully populated fixture and fails on any semantic colour
-painted over `base-300`, or any text there below AA.
+`base-300` border, not on a `base-300` fill. Text on `base-300`, such as a
+`DataTable` header or text placed directly on the page, must be `base-content`
+at `/70` or stronger: `/60` is 4.45:1 there. The contrast suite walks the
+content of every tab except Fleet and fails on any semantic colour painted over
+`base-300`, or any text there below AA.
 
 Surfaces are three deep and no deeper: `base-300` page, `base-200` card,
 `base-100` nested tile with a `base-300` border. A fourth level stops reading as

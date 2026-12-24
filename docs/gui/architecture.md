@@ -104,7 +104,8 @@ timestamp and for the sections and lists the store walks with no guard. Two
 kinds of section may be missing, because an older server does not send them:
 `sensors.psi`, and the runtime and hypervisor detection under `virtualization`.
 Everywhere below that, a value is checked only if it is present, including inside
-array elements. A null list reads as an empty one.
+array elements. There, a null list reads as an empty one. A null `cpus`, `disks`
+or `networks` is refused.
 
 That asymmetry is the design. A field added on the Go side is an unknown key and
 is ignored. A renamed field is absent, and one cell renders `undefined`. Neither
@@ -115,10 +116,11 @@ a value of the wrong kind: `flags: "x"` where a list belongs, or
 render as a plausible number.
 
 Every refusal names its path (`networks[3].flags: expected array, got string`).
-Refusals go to the browser console. For a page fed by the event stream,
-`$lib/transport` escalates a systematically refused shape from a warning to an
-error that names a mismatch between the page and its server, rather than logging
-another reconnect and sending the investigation to the network.
+The desktop window logs every refusal to its console as a warning. A page fed by
+the event stream reopens the stream without logging for the first three refusals
+in a row, then logs each further one until a delta applies: a refused shape as
+an error that names a mismatch between the page and its server, anything else as
+a warning.
 
 ## Charts
 
@@ -159,12 +161,13 @@ stacked history chart.
 ### Naming CPU cores
 
 Every package numbers its cores from 0, so a two-socket host has two "Core 0".
-`src/lib/cores.ts` names a core on every surface that names one. On a host with
-more than one package the label carries the package, numbered from 0 as the
-kernel does and as the CPU panel's Package column shows it ("P1 · Core 0"). A
-single-package host keeps the driver's label ("Core 0", or k10temp's "Tccd1").
-The CPU panel's temperature chart, its history lines and the history search all
-use it.
+`src/lib/cores.ts` names a core in the CPU panel's temperature chart, its
+history lines and the history search. On a host with more than one package the
+label carries the package, numbered from 0 as the kernel does and as the CPU
+panel's Package column shows it ("P1 · Core 0"). A single-package host keeps
+the driver's label ("Core 0", or k10temp's "Tccd1"). The per-core usage bars
+and the per-core history chart label each logical CPU by its index instead
+(`Core 3`).
 
 A core's history series is named `package:core` ("1:0") by the server (see
 `GET /api/history` in the [HTTP API](../server/api.md)). A chart matches each
@@ -189,7 +192,7 @@ state, are in [engineering.md](engineering.md#theme-state).
 ## The date range
 
 `src/stores/history.svelte.ts` holds the selected range for the whole dashboard,
-and `MetricChart` is the only component that knows there are two modes. A panel
+and `MetricChart` chooses between live and history for every panel. A panel
 declares which catalogued metrics its series correspond to and which device or
 interface it draws, and never which mode it is in. Panels that each held their
 own range would not be comparable with each other, and would put state into the
@@ -208,10 +211,11 @@ behaviours follow:
   before its start) un-applies whatever was applied. The charts go back to live
   and the picker says why.
 
-Every chart heading carries the window it draws, such as `CPU Usage (60s)`. The
-wording comes from `history.windowLabel`, so the headings cannot drift from each
-other or from what is applied. An explicit window reads `custom range`; the dates
-are in the picker and the banner.
+Every panel's chart heading carries the window it draws, such as `CPU Usage
+(60s)`. The wording comes from `history.windowLabel`, so the headings cannot
+drift from each other or from what is applied. An explicit window reads `custom
+range`; the dates are in the picker and the banner. A chart pinned from the
+history search is headed by its metric, and its resource when it has one.
 
 ### Is it live?
 
@@ -223,8 +227,9 @@ unreachable peer keeps its last snapshot under a `stale` badge.
 
 `monitor.showingLiveData` answers "is what is on screen current?" for the whole
 dashboard. The Overview's Live/Disconnected badge and the banner both consult it,
-so one screen cannot give two answers. Which fact settles it depends on
-`selectedNode`:
+so those two cannot disagree. The navbar's Connected/Disconnected indicator
+reports only this host's event stream. Which fact settles `showingLiveData`
+depends on `selectedNode`:
 
 - **This host's** panels are fed by the event stream, so `connected` is the
   question.
@@ -280,10 +285,13 @@ A reading with a break on both sides, or the only one in the range, is drawn as 
 dot: a line needs two points and the chart draws no markers. The axis tooltip
 leaves a line out at a break rather than formatting a null as a value.
 
-The live 60-sample charts (`TimeSeriesChart`) follow the same rules. A CPU
-reading that was not measured (before the monitor's second collection, or for a
-core whose `/proc/stat` line could not be read, `usage_available` false) goes
-into the store's history as null, never 0. The same `isLone` decides the dots.
+In a live 60-sample chart (`TimeSeriesChart`) a null is a break too, and the
+same `isLone` decides the dots. A CPU reading that was not measured (before the
+monitor's second collection, or for a core whose `/proc/stat` line could not be
+read, `usage_available` false) goes into the store's history as null, never 0.
+The CPU usage and memory composition histories start as null. The others,
+including CPU temperature, start at 0, so their charts show zeros until 60
+readings have arrived.
 
 ## Tabs
 
@@ -326,14 +334,15 @@ worst and name the node, or show a sum with its denominator, never a mean.*
   count comes from the state totals. Choosing a node opens it. If it is
   unreachable, the search narrows to its card, which says why.
 - **Figures**: the highest CPU, memory, filesystem, load per core and swap-out
-  rate, each with its node, and the hottest component with its node and kind
-  (`83.0°C node-a (GPU)`). Every component that reports a temperature counts: CPU
-  cores, drives, GPUs and NPUs. Power is shown with its node count (`579.0 W
-  across 3 of 10 nodes`), network (measured at each node's physical devices) with
-  how many nodes measure it, and SMART and RAID in devices with the nodes they
-  were found on. Once any node is unreachable, a denominator says `reachable
-  nodes`. CPU and swap-out say on how many nodes they are unknown. A figure no
-  reachable node could report is left out, never shown as 0.
+  rate, each with its node (a highest swap-out of zero reads `no paging`), and
+  the hottest component with its node and kind (`83.0°C node-a (GPU)`). Every
+  component that reports a temperature counts: CPU cores, drives, GPUs and NPUs.
+  Power is shown with its node count (`579.0 W across 3 of 10 nodes`), network
+  (measured at each node's physical devices) with how many nodes measure it, and
+  SMART and RAID in devices with the nodes they were found on. Once any node is
+  unreachable, a denominator says `reachable nodes`. CPU and swap-out say on how
+  many nodes they are unknown. A figure no reachable node could report is left
+  out, never shown as 0.
 - **Builds**: which commit each node runs, the largest group first and the others
   named (every group, when the largest is tied). A group larger than the five
   names the server sends says `and N more`, and groups beyond the five sent read
@@ -376,8 +385,8 @@ whose name another node in the tree also carries says so and cannot be opened.
 Below the headline, the roll-up states how many subtrees are missing and how many
 nodes share a name. An unreachable child's attention entry says how many nodes
 below it are unknown. A node whose summary was not fetched for the view
-(`source: "index"`) says its figures are not loaded, and why, rather than showing
-zeros.
+(`source: "index"`) says its figures are not loaded, with the error when there
+is one, rather than showing zeros.
 
 ### Cards and drill-in
 
@@ -402,9 +411,9 @@ point per reading timestamp.
 
 ## Tables
 
-Every table that can grow without bound uses the shared `DataTable` component, so
-search, sorting and pagination behave the same everywhere: processes, containers,
-container images, SMART attributes.
+Processes, containers, container images and SMART attributes use the shared
+`DataTable` component, so search, sorting and pagination behave the same in
+each. The NPU panel's client list is a plain table.
 
 A caller supplies columns (each with an optional `sortValue`) and a snippet that
 renders one row's cells. The component owns filtering, ordering and paging.
@@ -418,8 +427,9 @@ pager with a "Showing 1-25 of 84" range.
 - Sortable headers are buttons inside the header cell, and the active sort column
   carries `aria-sort`, so ordering is reachable from the keyboard and reaches
   assistive technology.
-- A paged table sets `aria-rowcount` to the full filtered count and
-  `aria-rowindex` on each row, so "row 27 of 31" is announced on page two.
+- A paged table sets `aria-rowcount` to the filtered count plus the header
+  row, and `aria-rowindex` on each row counting the header as row 1, so a
+  row on page two carries its position in the whole list.
 - Rows the collector dropped upstream are disclosed in the footer, so a truncated
   list is never mistaken for the whole set.
 

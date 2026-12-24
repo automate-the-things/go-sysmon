@@ -39,11 +39,16 @@ Every verb, its flags and what it prints are in [cli.md](cli.md). The flags of
 
 ## Troubleshooting
 
-- **A value shows `-`.** It is a rate the second reading could not measure, not
-  zero. With `--refresh`, the first frame always shows `-` for CPU usage.
-- **`storage` shows no `SMART:` line for a disk.** SMART was refused, or the
-  device has none to report. For a refusal, `sysmon doctor` says whether it is
-  file permissions or a missing capability, and what fixes it.
+- **A value shows `-`.** The meaning depends on where it appears. For a core's
+  CPU usage, the second reading could not measure it; that is not zero. With
+  `--refresh`, the first frame always shows `-` for the host's CPU usage. For a
+  DIMM temperature, no sensor reading is available. In `containers`, `-` under
+  `LIMIT` means that no CPU limit was found, and under `THROTTLED` that no
+  throttling was recorded.
+- **`storage` shows no `SMART:` line for a disk.** SMART was refused, the read
+  failed, or the device has none to report. `sysmon doctor` shows the most
+  common reason, and for a refusal whether it is file permissions or a missing
+  capability.
 - **`containers` or `vms` is empty.** The first line says whether the node has
   a runtime or hypervisor at all, or why that is unknown.
 - **`images` is slow.** It walks every layer through the runtime's API; several
