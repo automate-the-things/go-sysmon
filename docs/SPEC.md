@@ -52,7 +52,7 @@ It has no in-house module dependencies. Deployment into go-trusted-platform is p
 | release-pipeline | shipped | Assemble the changelog from fragments. Release when a merge to `main` that bumps `VERSION` goes green: CI tags the commit `v$VERSION` and publishes. A `v*` tag pushed by hand still releases. | docs/release-pipeline/ |
 | release-signing | planned | Sign the release artifacts. Tracked in [#152](../../../issues/152). | none |
 | sbom | planned | Publish a signed CycloneDX JSON SBOM with every release, for each binary and the container image. Check dependency licences on every pull request against an allowlist. Tracked in [#149](../../../issues/149). | none |
-| service-checks | planned | Run read-only checks a node's own configuration names: a systemd unit, a Pacemaker group, a DRBD resource and the Corosync quorum. Judge a unit only on the node that holds its Pacemaker group. Put each result in the node's snapshot, and alert on a bad one. Tracked in [#135](../../../issues/135). | none |
+| service-checks | planned | Scope and requirements are recorded in the issue. Tracked in [#135](../../../issues/135). | none |
 | project-docs | shipped | Carry this SPEC.md, an agreeing ROADMAP.md and a feature folder per feature. Tracked in [#109](../../../issues/109). | docs/README.md |
 | docs-match-main | shipped | Keep the SPEC statuses, every `docs/<feature>/` folder, the README, the API and SDK reference and the operator guides describing what main does today. Tracked in [#154](../../../issues/154). | docs/README.md |
 
