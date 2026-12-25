@@ -37,11 +37,12 @@ Request and response shapes are in the [API reference](api.md).
 
 The poller updates a state, and every API request and stream serves from that
 state until the next poll. No endpoint queries fresh host state per request.
-`Monitor.Snapshot()` is `m.latest.Load()` — an atomic pointer read of the last
-completed collection — and every handler goes through it: `/api/snapshot`, the
-event stream, the delta hub's first frame, and the Prometheus exporter at
-`/metrics`. `/api/summary` and `/api/snapshot/history` read the same state
-through `Monitor.Consecutive()`, which pairs it with the collection before it.
+`Monitor.Consecutive()` returns the last completed collection paired with the one
+before it, from one atomic pointer read (`m.latest.Load()`), and
+`Monitor.Snapshot()` returns the current one of the two. `/api/snapshot`,
+`/api/snapshot/history`, the event stream, the delta hub's first frame and the
+Prometheus exporter at `/metrics` use `Snapshot()`; `/api/summary` uses
+`Consecutive()`.
 
 The fleet endpoints serve what the fleet poller cached: `/api/fleet` a page of
 peer summaries, and `/api/fleet/rollup` the roll-up over all of them. On a tree

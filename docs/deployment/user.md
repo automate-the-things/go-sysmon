@@ -23,13 +23,14 @@ repository, and no outbound network access.
 
 **On the machine you deploy from you need** the build prerequisites in
 [Deployment](../server/user.md#deployment) — Go, Node and the C
-toolchain — because the deploy builds the binary before it ships it.
+toolchain — because the deploy builds the binary before it ships it. You also
+need `objdump` (package `binutils`), which the glibc check below uses.
 
 **One more thing, and it is the one that bites:** the binary is dynamically
-linked against glibc, so a build host with a *newer* glibc than the target can
-produce something that will not start there. The deploy checks this for you and
-refuses before writing anything, naming both versions. If it refuses, build on
-an older host or in a container based on the target's distribution.
+linked against glibc, so a binary that references a *newer* glibc version than
+the target has will not start there. The deploy checks this for you and refuses
+before writing anything, naming both versions. If it refuses, build on an older
+host or in a container based on the target's distribution.
 
 ## First deploy
 
@@ -213,9 +214,9 @@ around.
 
 - **The desktop app.** `bin/sysmon` needs GTK, WebKit and a display. Only the
   headless `sysmon-server` is deployed.
-- **The Cinnamon panel applet and the system tray icon.** Workstation
-  integrations; install those with `make install-extension-cinnamon` on the
-  machine that has the desktop.
+- **The Cinnamon panel applet.** Install it with
+  `make install-extension-cinnamon` on the machine that has the desktop.
+- **The system tray icon.** It is part of the desktop app.
 - **Any container runtime.** The service runs directly under systemd.
 - **A firewall rule, TLS certificate or reverse proxy.** Yours to arrange.
 
@@ -229,9 +230,9 @@ key. The deploy uses `BatchMode=yes`, so it is never a missed password prompt.
 Check with `ssh -v <user>@<host> true`. A server offering only keyboard-interactive has public-key
 auth turned off.
 
-**`<host> has glibc X but the binary needs Y`** — your build host is newer than
-the target. Build somewhere older, or in a container matching the target's
-release.
+**`<host> has glibc X but the binary needs Y`** — the binary references a newer
+glibc version than the target has. Build somewhere older, or in a container
+matching the target's release.
 
 **`PORT CONFLICT: something other than go-sysmon.service is listening`** — the
 message includes the process holding it. Pick another port with

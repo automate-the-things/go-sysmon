@@ -27,8 +27,8 @@ embedding the server; see [Embedding](engineering.md#embedding).
 | One node's snapshot | `GET /api/fleet/{name}/snapshot` | `(*fleet.Poller).PeerSnapshot` |
 | One node's settings | `GET /api/fleet/{name}/config` | `(*fleet.Poller).PeerConfig` |
 | This node's settings | `GET /api/config` | `(*config.Manager).View` |
-| History catalog | `GET /api/history/metrics` | `prom.Catalog` (`prometheus` build tag) |
-| History range | `GET /api/history` | `(*prom.Querier).QueryRange` (`prometheus` build tag) |
+| History catalog | `GET /api/history/metrics` (only in a `prometheus` build) | `prom.Catalog` |
+| History range | `GET /api/history` (only in a `prometheus` build) | `(*prom.Querier).QueryRange` |
 | Build | `GET /api/version` | none |
 | Prometheus exposition | `GET /metrics` | `metrics.Write` |
 | Liveness, readiness | `GET /healthz`, `GET /readyz` | none |

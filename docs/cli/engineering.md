@@ -15,7 +15,8 @@ page is the contract a change must keep.
 `RenderNPU`, `RenderContainers`, `RenderVMs`, `RenderImages` (list in
 [architecture.md](architecture.md)). The exported formatting
 helpers are `FormatBytes` and `FormatPercent` (`format.go`), and
-`FormatMeanCPUUsage` and `CoreLabel` (`renderer.go`); the rest are unexported.
+`FormatMeanCPUUsage` and `CoreLabel` (`renderer.go`). The exported error type is
+`RenderError` (`errors.go`). Everything else is unexported.
 
 ## Invariants
 
