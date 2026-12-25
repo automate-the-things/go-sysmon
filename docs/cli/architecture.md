@@ -60,11 +60,13 @@ no matter how much the collector has to say.
 
 ## Refresh mode
 
-`runWithRefresh` wraps any render function. With `--refresh` set it:
+`runWithRefresh` wraps the render function of every hardware command except
+`images`, which always runs once and ignores the flag. With `--refresh` set it:
 
 1. Builds one `SystemCollector` with tiering disabled, so every frame is fresh
-2. Clears the terminal with `\033[H\033[2J`
-3. Collects and renders
-4. Sleeps for the interval *minus* what collection and rendering took, so the
+2. Collects a snapshot
+3. Clears the terminal with `\033[H\033[2J`
+4. Renders
+5. Sleeps for the interval *minus* what collection and rendering took, so the
    frame rate is the rate you asked for rather than that plus the work
-5. Exits on `SIGINT`
+6. Exits on `SIGINT`

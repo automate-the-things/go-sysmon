@@ -200,9 +200,10 @@ controller to carry a command to them.
 
 **The implementation is the 64-bit Linux ABI and is built only for it.** A
 32-bit target has an 8-byte `struct iovec`, a differently sized packet, and a
-different ioctl number, so `linux && (amd64 || arm64)` guards the passthrough
-and a stub reports no members elsewhere. A packet laid out for the wrong ABI is
-not a subtle error: the controller acts on whatever it finds at each offset.
+different ioctl number, so `linux && (amd64 || arm64) && !nomegaraid` guards the
+passthrough. A stub reports no members in every other build, one with the
+`nomegaraid` tag included. A packet laid out for the wrong ABI is not a subtle
+error: the controller acts on whatever it finds at each offset.
 
 `DiskCollector` does that through the MFI passthrough: one ioctl on
 `/dev/megaraid_sas_ioctl_node` carrying a frame that names a drive by its device

@@ -269,7 +269,7 @@ is unavailable and why:
 | DIMM detail from SMBIOS | root, or `CAP_DAC_OVERRIDE` |
 | Drive-bay health | a BMC Redfish account (`bmc.redfish_url`), or read access to `/dev/ipmi0` |
 | NPU clients owned by other users | root (their `/proc/<pid>/fd` links are not readable otherwise) |
-| Container image inventory | the `docker` group |
+| Container image inventory | read access to the runtime's API socket: the `docker` group for Docker; Podman's socket is tried too |
 | Container metrics | cgroup v2 (no privileges) |
 | VM metrics | none |
 

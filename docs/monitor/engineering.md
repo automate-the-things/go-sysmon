@@ -22,7 +22,7 @@ Design, subscriber semantics and the thread-safety inventory are in
 | `(*Monitor).Subscribe() *Subscriber` / `Unsubscribe(id uint64)` | `Subscriber{ID uint64, Ch chan *types.Snapshot (cap 4), Done chan struct{}}` |
 | `(*Monitor).SetInterval(d time.Duration) error` | `InvalidIntervalError` if `d <= 0`; takes effect on the loop's next iteration, last write wins |
 | `(*Monitor).SetDecorator(d Decorator) error` / `Decorator()` | One decorator per monitor. `nil` clears. The same value again is a no-op; a different one is `DecoratorInstalledError`. Installing re-decorates the published snapshot |
-| `(*Monitor).Restamp()` | No return value. Re-applies the decorator's `Identify` to the published snapshot and broadcasts it before returning; a no-op when nothing changed |
+| `(*Monitor).Restamp()` | No return value. Re-applies the decorator's `Identify` to the published snapshot and, while the monitor is running, broadcasts it before returning. A no-op when no snapshot is published, no decorator is installed, or nothing changed |
 
 Errors are typed values from `pkg/types`; none is built with `fmt.Errorf`.
 
@@ -43,7 +43,7 @@ Errors are typed values from `pkg/types`; none is built with `fmt.Errorf`.
 
 ## Error semantics
 
-Every error in the table is returned to the caller. A failing
+Every error named in the surface table is returned to the caller. A failing
 `Snapshotter.Snapshot` is non-fatal: that tick publishes nothing, the loop
 continues, and the previous reading stays current. The monitor does not log it;
 the collector does.

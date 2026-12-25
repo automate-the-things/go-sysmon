@@ -57,10 +57,9 @@ Runs as infrastructure and aggregates a fleet of hosts.
 
 ## Next
 
-- **service-checks** — service checks as scoped in the issue — [#135](../../issues/135) — open
-
 ## Later
 
+- **service-checks** — service checks as scoped in the issue — [#135](../../issues/135) — open
 - **release-signing** — release artifacts are signed; deferred, off the RC milestone — [#152](../../issues/152) — open
 - **sbom** — signed CycloneDX SBOM per released artifact; licence check on every PR against an allowlist — [#149](../../issues/149) — open
 

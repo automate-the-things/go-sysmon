@@ -40,9 +40,9 @@ format is in [The patch format](architecture.md#the-patch-format).
 | Name | Contract |
 |---|---|
 | `Tree`, `Decode` | A decoded JSON value, and the function that reads one. Numbers keep their original text, so a large counter loses no precision |
-| `Diff(before, after)` | Returns the `Patch` that turns one tree into the other, or nil when they are equal |
-| `Apply(tree, patch)` | Returns the patched tree and leaves its input unchanged. A nil patch returns the input. A patch that does not fit is an `ApplyError`, never a partly patched tree; start again from a whole snapshot |
-| `Encode(patch)` | Renders a patch as the JSON sent to clients |
+| `Diff(before, after) (*Patch, error)` | Returns the patch that turns one tree into the other, or nil when they are equal |
+| `Apply(tree, patch) (Tree, error)` | Returns the patched tree and leaves its input unchanged. A nil patch returns the input. A patch that does not fit is an `ApplyError`, never a partly patched tree; start again from a whole snapshot |
+| `Encode(patch) ([]byte, error)` | Renders a patch as the JSON sent to clients |
 | `Patch`, `KeyedPatch` | One node of a patch, and the patch of an array whose elements have an identity |
 | `ArrayKeys()` | A copy of the table that names the identity field of each such array |
 
@@ -283,13 +283,13 @@ targets for working on the code:
 
 | Target | What it does |
 |---|---|
-| `make build-frontend` | Frontend assets only (`npm ci` when the install is out of date, check, build) |
+| `make build-frontend` | Frontend assets only: checks that the generated TypeScript is current, runs `npm ci` when the install is out of date, then type-checks and builds |
 | `make dev` | Wails dev mode, with hot reload |
 | `make test` | The unit suite in every build shape, under `-race` |
 | `make test-<pkg>`, `coverage-<pkg>`, `integration-test-<pkg>`, `bench-<pkg>` | One package; see [Coverage](../testing/engineering.md#coverage) |
 | `make coverage` | Every package against the 90% floor |
 | `make integration-test` | The full suite in the devcontainer (`build/docker/devcontainer`); needs Docker |
-| `make test-e2e` | Playwright, against a real browser. `tests/subpath.spec.ts` checks the [sub-path](user.md#under-a-sub-path) layout through a real path-stripping proxy |
+| `make test-e2e` | Playwright, against a real browser. `cmd/sysmon/frontend/tests/subpath.spec.ts` checks the [sub-path](user.md#under-a-sub-path) layout through a real path-stripping proxy |
 | `make tools` | Installs any analysis tool not at its Makefile pin |
 | `make lint` | gofmt, `go vet` and golangci-lint in every build shape, actionlint, and the repository's `check-*` gates, among them the version pins, the frontend lockfile's registry and the Playwright spec type-check |
 | `make check-latest` | Online: fails when any pin is behind its latest stable release; see [Toolchain](../testing/architecture.md#toolchain) |

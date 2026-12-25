@@ -29,7 +29,7 @@ Every snapshot carries these readings, so every transport offers them.
 
 | Feature | CLI | HTTP API | Library | Desktop binding |
 |---|---|---|---|---|
-| host-info | cli: `TestCLI_Host`, `TestCLI_Host_JSON`; collector: `TestHost_NamesTheDistribution` | server: `TestAPI_SnapshotDescribesThisNode` (hostname only) | not covered | not covered |
+| host-info | cli: `TestCLI_Host`, `TestCLI_Host_JSON`; collector: `TestHost_NamesTheDistribution` | server: `TestAPI_SnapshotDescribesThisNode` (hostname only), `TestEvents_AProcessComingAndGoingIsReconstructedExactly` (process list) | not covered | not covered |
 | cpu-metrics | cli: `TestCLI_CPU`, `TestCLI_CPU_JSON`; collector: `TestCPU_WhereSysfsIsMasked` | server: `TestAPI_SnapshotDescribesThisNode` (a CPU is listed); cli: `TestCLI_Serve_APIReturnsSnapshot` (core count) | not covered | not covered |
 | memory-metrics | cli: `TestCLI_Memory`, `TestCLI_Memory_JSON`; collector: `TestMemory_UnusableSMBIOSTable` | server: `TestAPI_SnapshotDescribesThisNode` (total only) | not covered | not covered |
 | disk-metrics | cli: `TestCLI_Storage`, `TestCLI_Storage_JSON` (name and size; SMART health is not asserted) | not covered | not covered | not covered |
@@ -88,7 +88,7 @@ offers them, so all four columns are n/a for that reason.
 | ci-pipeline | n/a | n/a | n/a | n/a | tools: `TestBuildtags_ThisRepositoryUsesOnlyShippedTags`, `TestCheckpins_ThisRepositoryAgreesWithItsPins`, `TestChecklatest_ALaggingPinFailsWithItsVerdict`; `make integration-test-ci-pipeline` |
 | release-pipeline | n/a | n/a | n/a | n/a | not covered |
 | project-docs | n/a | n/a | n/a | n/a | projectdocs: `TestSpecFeaturesAreWellFormed`, `TestEveryFeatureHasAFolder`, `TestRoadmapAgreesWithSpec`, `TestDocumentsLinkEachOther` |
-| docs-match-main | n/a | n/a | n/a | n/a | not covered |
+| docs-match-main | n/a | n/a | n/a | n/a | not covered; review checks that the text matches main |
 
 ## Planned features
 

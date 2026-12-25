@@ -108,7 +108,8 @@ A changed URL or label set discards the buffer. A changed timeout does not.
 
 `metrics.Write` returns no error. A value that was not measured is either left
 out or exported as zero, as the table below says. The errors of `pkg/prom` are
-listed here, and defined in `pkg/prom/errors.go`.
+listed here. They are defined in `pkg/prom/errors.go`, except
+`InvalidInstanceError`, which is in `pkg/prom/catalog.go`.
 
 | Error | When |
 |---|---|

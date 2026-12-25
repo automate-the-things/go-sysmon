@@ -3,13 +3,14 @@
 > **Status: NORMATIVE** · Scope: `scripts/deploy.sh`, `deploy/go-sysmon.service`, `deploy/sysmon.env.example` · Last verified: 2026-12-23
 > Conflicts with this document are defects. Fix them here first.
 
-This feature has no Go surface. It is a shell script, a systemd unit and an
-environment file; the contract below is what each guarantees.
+This feature is a shell script, a systemd unit and an environment file; the
+contract below is what each guarantees. It relies on three parts of the server:
+`pkg/memlimit` for the memory limit, the systemd watchdog, and
+`sysmon-server doctor`.
 
 ## Exported surface
 
-There is none. Nothing under `pkg/` or `cmd/` is added, changed or imported by
-this feature, and no Go identifier exists to call. The entry points are:
+There is no exported Go API of its own. The entry points are:
 
 | Entry point | Invoked as |
 |---|---|
@@ -109,7 +110,7 @@ Preflight failures happen before anything is written to the target:
 | `uname -m` is `x86_64` | Architecture mismatch |
 | `systemctl` present | Not a systemd host |
 | `install` present | No coreutils `install(1)` |
-| glibc comparison | Binary needs a newer glibc than the target has |
+| glibc comparison | Binary needs a newer glibc than the target has. Needs `objdump` on the deploying machine |
 | port free, or held by our own unit | A different service already on the port |
 
 The one deliberate non-failure is the port check when `ss` is not installed: it
@@ -187,7 +188,7 @@ matter:
 | Redeploy while the service is running | Port reported as held by our own unit; binary replaced without `ETXTBSY` |
 | `HOST` unset | Exit 2 before any connection |
 | Port held by another service | Exit 1 at preflight, before anything is written |
-| Build host glibc newer than the target's | Exit 1 at preflight with both versions named |
+| Binary references a glibc symbol version newer than the target's glibc | Exit 1 at preflight with both versions named |
 
 The verification worth running by hand after any change to the unit is a
 **comparison of `/api/snapshot` from the sandboxed service against the same

@@ -182,10 +182,11 @@ in [Peer transport](architecture.md#peer-transport-https-and-mtls).
 `fleet.poll_interval_ms` is the wait between refreshes. The real cadence is that
 wait plus the time a refresh takes, which `PollInterval` reports.
 
-No file in the three packages carries a build tag, so every build has the fleet
-view. Peer history is recorded only by a build with the `prometheus` tag, because
-only that build calls `Observe` and `GateHistory`. See
-[Prometheus build tags](../prometheus-metrics/engineering.md#build-tags).
+No file in the three packages carries a build tag, except three benchmark files
+in `pkg/fleet` that are limited to `unix`, so every build has the fleet view.
+Peer history is recorded only by a build with the `prometheus` tag, because only
+that build calls `Observe` and `GateHistory`. See [Prometheus build
+tags](../prometheus-metrics/engineering.md#build-tags).
 
 ## Test strategy
 

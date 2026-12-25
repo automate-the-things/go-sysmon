@@ -268,8 +268,9 @@ defect in whatever PR happens to be open, and it must not fail one.
 
 Every pin names one exact release (`X.Y.Z` for Go and Node.js, a Debian
 codename, an Ubuntu `YY.MM`), never a floating one. Actions are the exception:
-most pin a major tag ([below](#check-latest)). Node.js is pinned to a patch
-release, like Go, so the image and CI build with the same Node.js.
+they pin a major tag, an exact tag or a commit SHA ([below](#check-latest)).
+Node.js is pinned to a patch release, like Go, so the image and CI build with
+the same Node.js.
 
 ### check-pins
 
@@ -342,9 +343,11 @@ does not list gets a typed error and no verdict: GitHub offers no such runner,
 and a job asking for one waits forever. check-latest judges the pinned release
 on both architectures, and every label a workflow names.
 
-**Actions keep their pin's form.** This repository pins major tags (`@v7`).
-The exceptions are `code-review.yml`, `code-review-claude.yml` and
-`codeql.yml`, which pin each action by commit SHA with a version comment.
+**Actions keep their pin's form.** Most actions are pinned to a major tag
+(`@v7`); `actions/checkout` and `actions/upload-artifact` are pinned to an exact
+tag (`@v7.0.1`, `@v7.0.2`). The exceptions are `code-review.yml`,
+`code-review-claude.yml` and `codeql.yml`, which pin each action by commit SHA
+with a version comment.
 
 - A major tag is current while the latest release is on its line: `v7` passes
   against `v7.0.1` and fails against `v8.0.0`.
