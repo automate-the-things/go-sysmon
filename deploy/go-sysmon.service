@@ -26,11 +26,14 @@ ExecStart=/usr/local/bin/sysmon-server serve \
 	--interval ${SYSMON_INTERVAL} \
 	--log-level ${SYSMON_LOG_LEVEL}
 
-# Reloads sysmon.yaml in place; the listen address and TLS files need a restart.
+# Reloads sysmon.yaml in place. A restart is needed for the server section other
+# than interval_ms, the fleet.tls section other than require_tls, the bmc section
+# and sysmon.env. The flags above outrank server.addr and interval_ms in the file.
 ExecReload=/bin/kill -HUP $MAINPID
 Restart=always
 RestartSec=5s
-# Thirty missed 2s collection ticks.
+# The service pings every 30s, and only when a request to its own listener
+# succeeded and it collected within three poll intervals.
 WatchdogSec=60
 SyslogIdentifier=sysmon
 
@@ -45,7 +48,8 @@ TasksMax=64
 # OOMScoreAdjust stays at the default: a monitor does not outrank its workload.
 
 # CAP_SYS_ADMIN: NVMe and MegaRAID SMART passthrough ioctls.
-# CAP_DAC_OVERRIDE: opening the root-only /dev/nvmeN and /dev/ipmi0 nodes.
+# CAP_DAC_OVERRIDE: opening the root-only NVMe, MegaRAID and /dev/ipmi0 nodes,
+# and the SMBIOS table that gives memory module details.
 # CAP_SYS_RAWIO is omitted, so SMART is not read from directly attached SATA or
 # SAS disks: the kernel requires it for ATA passthrough. Reading with it is not
 # confirmed on RAID-backed boot disks.

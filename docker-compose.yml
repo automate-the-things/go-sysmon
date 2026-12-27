@@ -4,12 +4,14 @@
 #
 # A monitor that can only see its own container is not a monitor. Everything
 # below exists to give sysmon the host's view; each setting maps to specific
-# metrics, and they are documented in docs/server/container.md.
+# metrics, and they are documented in docs/server/user.md#containers.
 #
 # This file deliberately does not run privileged. That costs you SMART disk
 # health and DIMM detail; see the note at the bottom for the one-line change if
 # you want them. Run `docker compose exec sysmon sysmon-server doctor` at any
-# time and it will tell you exactly what the current settings allow.
+# time to check SMART, memory module details, cgroups, the runtime socket and the
+# memory limit under the current settings. It does not check pid: host,
+# network_mode: host or temperatures.
 
 services:
   sysmon:
@@ -26,8 +28,9 @@ services:
     # instead of the real NICs, bridges, bonds and wifi adapters -- and the
     # dashboard binds inside the container's namespace.
     #
-    # Host networking also means --addr decides the exposed port directly, so
-    # there is no `ports:` mapping below; change the command to move it.
+    # Host networking also means the listen address decides the exposed port
+    # directly, so there is no `ports:` mapping below; change SYSMON_SERVER_ADDR
+    # under environment: to move it.
     network_mode: host
 
     volumes:
@@ -56,7 +59,8 @@ services:
       SYSMON_SERVER_ADDR: ":8080"
     command: ["serve", "--interval", "1000"]
 
-    # Uncomment for SMART/NVMe health, disk temperatures and DIMM detail.
+    # Uncomment for SMART/NVMe health, DIMM detail, and the disk temperatures
+    # that hwmon does not report.
     #
     # Capabilities alone are not enough: SYS_RAWIO and SYS_ADMIN with --device
     # still return no SMART data; the ioctl needs privileged mode. Privileged is
