@@ -1,16 +1,21 @@
 # go-sysmon configuration. Copy to /etc/go-sysmon/sysmon.yaml.
 #
 # Precedence, lowest to highest: built-in defaults, this file, SYSMON_*
-# environment variables, command-line flags. The dashboard's Settings tab shows
-# every effective value and which of those supplied it.
+# environment variables, command-line flags. The dashboard's settings dialog shows
+# the effective values and which of those supplied each. It leaves out
+# alerts.overrides and prometheus.external_labels, and shows file paths, URLs and
+# proxy addresses only as configured or not set.
 #
 # Apply changes without restarting:   systemctl reload go-sysmon
-# (Reload covers alert thresholds, fleet peers, the poll interval and the whole
-# prometheus section. The server section other than interval_ms, the fleet.tls
-# section other than require_tls, and the bmc section need a restart.)
+# (Reload covers every key except these, which need a restart: the server section
+# other than interval_ms, the fleet.tls section other than require_tls, and the
+# bmc section.)
 
 server:
+  # Under the go-sysmon systemd unit, SYSMON_ADDR and SYSMON_INTERVAL in
+  # /etc/go-sysmon/sysmon.env outrank these two: the unit passes them as flags.
   addr: ":8081"
+  # Milliseconds between collections; 1 to 499 is an error.
   interval_ms: 2000
   # Re-read this file automatically when it changes on disk. Otherwise reload
   # with `systemctl reload go-sysmon` (SIGHUP). There is no HTTP reload
@@ -34,6 +39,7 @@ alerts:
   disk_full_crit_pct: 95   # filesystem usage, critical
   disk_util_pct: 90        # %util (device busy), warning
   disk_queue_len: 8        # average requests queued -- what latency follows
+  # Drives, and the hottest CPU core.
   temp_warn_c: 70
   temp_crit_c: 85
   nvme_wear_pct: 80        # NVMe wear level used, warning
@@ -61,10 +67,12 @@ alerts:
 
   # --- containers ---
   container_mem_pct: 90    # share of the container's own memory limit
+  # Share of the whole host's CPU.
   container_cpu_pct: 90
 
   # Per-resource exceptions, for a device whose normal state would otherwise
-  # alert forever. Only the keys you set are overridden.
+  # alert forever. Only the keys you set are overridden; 0 counts as not set, so
+  # an override cannot disable a rule.
   overrides:
     - resource: md0
       disk_full_pct: 98
@@ -111,7 +119,7 @@ fleet:
 # bmc:
 #   redfish_url: https://bmc.example.com    # https only, without credentials
 #   username: sysmon                        # required with redfish_url
-#   password_file: /etc/go-sysmon/bmc-password   # refused if others can read it
+#   password_file: /etc/go-sysmon/bmc-password   # refused if other users have any access
 #   ca_file: /etc/go-sysmon/bmc-ca.pem      # pins the BMC's CA
 #   insecure_skip_verify: false             # true turns verification off
 #   timeout_ms: 10000                       # for one Redfish request
@@ -121,14 +129,16 @@ fleet:
 # ---------------------------------------------------------------------------
 #
 # Without this section the node is real time only, with no Prometheus
-# dependency.
+# dependency. It takes effect in a build with the prometheus tag: sysmon-server
+# has it, the container image does not.
 #
-#   remote_write_url  this node pushes its own metrics; set it on every node
-#                     whose history you want to keep.
-#   query_url         this node reads ranges back for its History tab; usually
-#                     set on the aggregator.
+#   remote_write_url  this node pushes its own metrics and those of its fleet
+#                     peers. A node whose history an aggregator writes must not
+#                     push to the same Prometheus as well.
+#   query_url         this node reads ranges back for the dashboard's date range
+#                     control; usually set on the aggregator.
 #
-# Series are labelled instance=<fleet.local_name> and job=go-sysmon.
+# Series are labelled instance=<the node's fleet name> and job=go-sysmon.
 #
 # prometheus:
 #   remote_write_url: http://prometheus.example.com:9090/api/v1/write
@@ -138,8 +148,8 @@ fleet:
 #   sample_interval_ms: 15000
 #
 #   # Maximum wait before a push, and the buffered count that forces one early.
-#   # Up to ten batches queue while the receiver is unreachable, then the oldest
-#   # are dropped.
+#   # Up to ten times batch_size samples queue while the receiver is unreachable,
+#   # then the oldest are dropped.
 #   flush_interval_ms: 30000
 #   batch_size: 1000
 #   timeout_ms: 10000
