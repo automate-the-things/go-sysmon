@@ -29,7 +29,7 @@ How polling, naming, capacity and the tree work, and why, is in
 | `Poller.View` | The page a `Query` selects, with the roll-up of the whole fleet |
 | `Poller.Rollup` | The roll-up alone; nil when there are no peers |
 | `Poller.Nodes` | The named nodes, whole, for a parent aggregator |
-| `Poller.Subtree`, `Poller.SubtreeSize` | What a parent polls from this node, and how many nodes it holds. `Subtree` returns false when there are no peers |
+| `Poller.Subtree`, `Poller.SubtreeSize` | What a parent polls from this node, and how many nodes it holds besides this one. `Subtree` returns false when there are no peers |
 | `Query`, `ParseQuery`, `ParseNames` | Parsed request parameters. The zero `Query` is the whole fleet. `ParseNames` takes 1 to 1000 names |
 | `QueryParamSearch`, `QueryParamOffset`, `QueryParamLimit`, `QueryParamAnchor`, `QueryParamName` | The parameter names |
 | `CompareNodeNames` | The one name order: ASCII case folded, then the names as written |

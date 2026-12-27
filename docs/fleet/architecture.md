@@ -61,6 +61,13 @@ without its process list and per-CPU flags, which `metrics.Write` never reads.
   wrote.
 - A peer too old to serve a summary gets no history fetch: its poll already
   fetches the whole snapshot, and that snapshot is what gets recorded.
+- A peer whose samples would be too far apart to chart is neither fetched nor
+  recorded. The aggregator checks this from the interval the peer reports,
+  before fetching and again before recording. A peer polled by whole snapshot
+  is checked once, after its fetch. The peer's `history` field carries the
+  outcome, as a `state` of `recorded`, `refused` or `unverified` with a
+  `reason`. See
+  [The check on each peer](../prometheus-metrics/user.md#the-check-on-each-peer).
 - The history payload loses no sample: a test runs `metrics.Write` on a whole
   snapshot and on its history payload, and both must emit the same samples
   (`pkg/fleet/history_test.go`).
@@ -69,8 +76,9 @@ without its process list and per-CPU flags, which `metrics.Write` never reads.
 `GET /api/fleet/{name}/snapshot`. Only someone looking at that node pays for it.
 Concurrent drill-ins of one peer share a fetch. An attempt made within the
 fleet's poll interval is answered again, whether it succeeded or failed, so a
-dead peer does not build a queue of requests that each wait out its timeout. A
-peer whose URL changes on reload loses its cached snapshot.
+dead peer does not build a queue of requests that each wait out its timeout. The
+exception is an attempt that a failed poll of that peer has followed: it is made
+again. A peer whose URL changes on reload loses its cached snapshot.
 
 **Older peers keep working, and they are marked.** A peer that answers 404 on
 `/api/summary` predates it. So does one that answers it with a body that is
@@ -198,7 +206,9 @@ figures mean.
 
 **It is paged server-side.** `?q=&offset=&limit=` select a page: the nodes whose
 name or hostname contains `q` (A–Z case-folded), in name order, from `offset`,
-at most `limit`. `page` carries `{q, offset, limit, matched, total}`, and `self`
+at most `limit`. With a `limit`, `anchor` names a node and opens the page that
+holds it, in place of `offset`; it is ignored when no matching node has that
+name. `page` carries `{q, offset, limit, matched, total}`, and `self`
 the serving node.
 
 Each node's figures are its
@@ -464,7 +474,11 @@ and its parent also polls its `GET /api/fleet/subtree` each cycle.
   header. An aggregator
   refuses with `508` (`X-Sysmon-Fleet-Refusal: loop`) a request carrying its
   own ID, and (`depth`) one that has passed through more than `MaxTreeDepth`
-  (4) aggregators, so no relay can go round a loop.
+  (4) aggregators, so no relay can go round a loop. The routes that check are
+  `/api/fleet`, `/api/fleet/subtree`, `/api/fleet/nodes`,
+  `/api/fleet/{name}/snapshot`, `/api/fleet/{name}/config` for any node but the
+  serving one, and `/api/history` when it is relayed. `/api/summary`,
+  `/api/snapshot` and `/api/fleet/rollup` do not check.
 - **Loops among polls are found from the subtrees.** Every subtree lists, in
   `aggregators`, the instance IDs of every aggregator at or below it,
   including children it refused. A parent that finds its own ID there refuses
@@ -474,15 +488,18 @@ and its parent also polls its `GET /api/fleet/subtree` each cycle.
   expire after three poll intervals. A child listing more than 1024 is
   refused outright, and none of its IDs are passed further up.
 - **What a child's report can do (by design).** A child's subtree is composed
-  or refused whole. A child whose list contains this aggregator's ID, whose
-  tree is too deep, whose data does not validate, or that refuses this
-  aggregator's poll takes its entire subtree out of this view. Nothing below
-  it is shown or counted, only the child itself with the reason. So one
+  or refused whole. A child whose list contains this aggregator's ID or is too
+  long, whose tree is too deep, or that refuses this aggregator's poll takes its
+  entire subtree out of this view. Nothing below it is shown or counted, only
+  the child itself with the reason. So one
   misconfigured or misbehaving aggregator can hide everything beneath it from
   every ancestor. That is deliberate: a subtree that cannot be trusted is not
   composed in part, and the cause is stated on the child's card and counted
   in `subtree_errors`. It cannot reach sideways: a sibling subtree, or this
-  aggregator's own peers, are unaffected.
+  aggregator's own peers, are unaffected. A subtree that does not validate is
+  not a refusal but a failed read: the nodes of the last good one stay, shown
+  unreachable. If there was none, only the child is shown. The reason is in the
+  child's `subtree_error`, and `subtree_errors` does not count it.
 - A parent whose peer reports the parent's own instance ID, or whose child's
   subtree is deeper than 4 levels, does not compose that subtree. It says why
   in the child's `subtree_error`, counts it in `subtree_errors`, and keeps it
@@ -525,8 +542,8 @@ and its parent also polls its `GET /api/fleet/subtree` each cycle.
   extremes keep the worse value with its node named. A node whose CPU usage
   was not measured is counted in `cpu_unknown` at every level, never read as
   0%. On a tie the earlier name wins, as a single pass over the whole fleet
-  would pick it. The top five attention entries (each carrying `via`) and every
-  build group merge without loss. An unbounded roll-up is the same composition
+  would pick it. The top five attention entries (each carrying `via` when it
+  comes from a child's subtree) and every build group merge without loss. An unbounded roll-up is the same composition
   with its lists taken whole from the index. A test checks that composed
   roll-ups equal the one-pass roll-up. Each view is built from one published
   refresh, so a child whose poll has just failed is never shown beside its last
@@ -549,17 +566,19 @@ and its parent also polls its `GET /api/fleet/subtree` each cycle.
 - **A child's data is validated.** A subtree must meet all of these:
   - exactly one node at depth 0 (the child itself), and every depth between
     0 and 4;
+  - at least one aggregator ID, each of them well formed;
   - usable names, and statuses that are node states;
-  - bounded host names, reasons and builds, with at most 256 build groups;
+  - bounded host names, reasons and builds;
   - roll-up counts that are counts, and sums that are finite and
     non-negative;
   - states that partition its nodes, as its index lists them;
   - denominators equal to its reachable nodes;
   - build groups that count no more than those nodes.
 
-  Its lists are clamped to their bounds, and the subtree response to 32 MiB.
-  An invalid or oversized subtree is a read failure: the last good one stays,
-  marked stale.
+  Its lists are clamped to their bounds, the build groups to 256. The response
+  is read to at most 32 MiB, and a longer one does not decode. An invalid or
+  oversized subtree is a read failure: the last good one stays, with its nodes
+  unreachable.
 - **Mixed versions.** A child whose build does not report `aggregates` appears
   as a single node, without its subtree.
 - **Security.** Every endpoint is a `GET`. No level publishes an address, and

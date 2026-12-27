@@ -27,8 +27,8 @@ embedding the server; see [Embedding](engineering.md#embedding).
 | One node's snapshot | `GET /api/fleet/{name}/snapshot` | `(*fleet.Poller).PeerSnapshot` |
 | One node's settings | `GET /api/fleet/{name}/config` | `(*fleet.Poller).PeerConfig` |
 | This node's settings | `GET /api/config` | `(*config.Manager).View` |
-| History catalog | `GET /api/history/metrics` (only in a `prometheus` build) | `prom.Catalog` |
-| History range | `GET /api/history` (only in a `prometheus` build) | `(*prom.Querier).QueryRange` |
+| History catalog | `GET /api/history/metrics` | `prom.Catalog` |
+| History range | `GET /api/history` | `(*prom.Querier).QueryRange` |
 | Build | `GET /api/version` | none |
 | Prometheus exposition | `GET /metrics` | `metrics.Write` |
 | Liveness, readiness | `GET /healthz`, `GET /readyz` | none |
@@ -53,7 +53,7 @@ There is no gRPC, QUIC, MCP or Unix socket form of any of these.
 | Status | Sent when |
 |---|---|
 | `400` | A parameter, body or ancestry header is malformed or out of range |
-| `404` | The node is not in the fleet, or there is no fleet |
+| `404` | The node is not in the fleet or has no snapshot yet, or there is no fleet |
 | `409` | Two nodes in the fleet tree carry the name asked for |
 | `500` | `GET /api/events` only: the connection cannot stream |
 | `502` | A peer or the time-series database could not be read |
@@ -243,8 +243,9 @@ with no peers.
 - `swap_in_rate` and `swap_out_rate` are bytes per second paged over the
   node's last collection interval, from its two latest readings.
   `swap_rate_available` is false when the rate could not be measured:
-  unreadable counters, no previous reading yet, or counters that went
-  backwards. The rates are then unknown, not zero.
+  unreadable counters, no previous reading yet, counters that went backwards,
+  or a boot time that changed between the readings. The rates are then unknown,
+  not zero.
 - `smart_capable` includes the drives behind a hardware RAID controller, each
   counted once by serial even when several virtual disks list it.
 - `max_temp_c` is the hottest of every component that reports a temperature
@@ -355,11 +356,15 @@ poller. A peer's `error` is worded without the address too: `fleet: request to
 peer node-a failed: connection refused`, not the transport's `Get
 "http://198.51.100.10:8081/api/summary": dial tcp …`. The reasons are a fixed
 set — `connection refused` and the kernel's other socket errors, `timed out`,
-`host name not found`, `certificate signed by an unknown authority`, `peer
-refused the TLS handshake: tls: certificate required`, `peer did not answer
-with TLS`, `malformed response: …` — and anything else reads `request failed;
-see this node's log`. The aggregator logs the whole error at debug level, on
-its own host. The roll-up's `attention` reasons are the same strings.
+`request canceled`, `host name not found`, `host name lookup failed`,
+`certificate signed by an unknown authority`, `certificate is not valid for the
+peer's host name`, `certificate has expired or is not yet valid`, `certificate
+verification failed`, `peer refused the TLS handshake: tls: certificate
+required`, `peer did not answer with TLS`, `connection closed before a complete
+response`, `malformed response: …`, and a relayed answer that is over the size
+limit — and anything else reads `request failed; see this node's log`. The
+aggregator logs the whole error at debug level, on its own host. The roll-up's
+`attention` reasons are the same strings.
 
 `rollup` is the fleet-level statement, **always over the whole fleet and never
 over the page**, whatever `q`, `offset` and `limit` say: state counts, how long
@@ -545,7 +550,7 @@ inflate should send `Accept-Encoding: identity`.
 
 1. Client opens `GET /api/events`.
 2. Server sends `retry:`, then the cached snapshot, then one per interval.
-3. Server writes a keepalive comment every 30s over an idle stream.
+3. Server writes a keepalive comment every 30s, whether or not snapshots are flowing.
 4. On monitor shutdown the server sends `event: bye` and closes.
 
 `EventSource` reconnects on its own using the advertised `retry` value, so step
