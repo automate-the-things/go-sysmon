@@ -110,7 +110,7 @@ Preflight failures happen before anything is written to the target:
 | `uname -m` is `x86_64` | Architecture mismatch |
 | `systemctl` present | Not a systemd host |
 | `install` present | No coreutils `install(1)` |
-| glibc comparison | Binary needs a newer glibc than the target has. Needs `objdump` on the deploying machine |
+| glibc comparison | Binary needs a newer glibc than the target has. Needs `objdump` on the deploying machine; without it the script exits 1 here with no message |
 | port free, or held by our own unit | A different service already on the port |
 
 The one deliberate non-failure is the port check when `ss` is not installed: it
@@ -211,7 +211,7 @@ the collector's `warnOnce` helper.
 
 ```bash
 journalctl -u go-sysmon.service -f          # follow
-journalctl -u go-sysmon.service -p warning  # just the problems
+journalctl -u go-sysmon.service -g 'level=(WARN|ERROR)'  # just sysmon's warnings and errors
 systemctl status go-sysmon.service          # includes the cgroup's memory and CPU
 ```
 
