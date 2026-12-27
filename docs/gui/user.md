@@ -48,7 +48,9 @@ sysmon serve --addr :8080      # then open http://localhost:8080
   a history store configured
   ([Prometheus metrics](../prometheus-metrics/user.md)).
 - **Keep the app in the tray.** Closing the window hides it while the tray icon
-  runs; use the tray menu to reopen or quit. With `--no-tray`, closing quits
+  runs; use **Open Monitor** in the tray menu to reopen it. The menu's **Quit**
+  also hides the window, so the app keeps running until its process is ended.
+  With `--no-tray`, closing quits
   ([System tray](../extensions/user.md#system-tray)).
 
 ## Reading the panels
