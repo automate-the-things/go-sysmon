@@ -67,10 +67,11 @@ Run `sysmon` with no verb and it decides:
 
 1. If a display server is present (`DISPLAY` or `WAYLAND_DISPLAY` is set) *and*
    the binary was built with the `desktop` tag, the GUI window opens.
-2. Otherwise you get `overview` as a one-shot.
+2. Otherwise `overview` runs, and `--json` and `--refresh` apply to it.
 
 The server build always takes the second path, because it has no GUI compiled
-in.
+in. If a display server is present, it first says so on stderr, with the ways to
+get a window or the dashboard.
 
 ### One-shot mode
 
@@ -87,8 +88,10 @@ BMC can delay the output, by at most two minutes.
 ### Refresh mode
 
 `--refresh N` takes seconds, decimals allowed. The terminal clears between
-frames, and every metric is read again for each frame rather than served from
-cache. Ctrl+C stops it.
+frames, and the metrics are read again for each frame rather than served from
+cache. Two slow queries run in the background at their own pace: the BMC's drive
+bays, at most once a minute, and the container runtime's disk usage, at most
+every five minutes. Ctrl+C stops it.
 
 The sleep is the interval minus the time that collection and rendering took, so
 `--refresh 1` means one frame per second. The first frame has no earlier reading
@@ -158,8 +161,10 @@ sysmon cpu --index 0 --json | jq '.cpus[0]'   # one CPU
 
 ### memory
 
-RAM and swap, the buffer, cache and slab breakdown, and a table of the physical
-modules: manufacturer, part number, type, speed, rank, voltage.
+RAM and swap, the buffer, cache, shared and slab breakdown, the amount paged in
+and out since boot, and a table of the physical modules: slot, bank, size, type,
+rated and configured speed, rank, voltage, temperature, manufacturer and part
+number.
 
 Per-DIMM temperature needs the `spd5118` or `jc42` driver bound to the SMBus.
 Most systems do not bind it by default, and sysmon never does it for you; see
@@ -177,8 +182,8 @@ sysmon memory --index 1
 
 ### storage
 
-Every disk with its model, capacity, usage and health: SMART status, temperature
-and power-on hours. An NVMe drive adds its wear level, remaining spare,
+Every disk with its model, capacity, usage, live I/O with the peaks seen in this
+run, and health: SMART status, temperature and power-on hours. An NVMe drive adds its wear level, remaining spare,
 estimated life left, total data read and written, and media errors. Then the
 partition layout.
 
@@ -205,7 +210,9 @@ sysmon storage --index 0
 
 Every interface: its kind, MAC, addresses, netmask, gateway, DNS, link speed,
 duplex, driver, MTU, traffic counters, and error and drop counts. Bridges list
-their ports, bonds list their slaves, and wifi adapters carry signal and noise.
+their ports, bonds list their mode and slaves, and wifi adapters carry link
+quality, signal and noise, with the SSID, channel and bit rates when the driver
+reports them.
 
 The state starts with the administrative flag, `UP` or `DOWN`. When the kernel
 gives a link state other than `up`, it follows after a slash. An enabled NIC
@@ -309,8 +316,9 @@ sysmon containers --index 2 --json
 Alias: `vm`.
 
 Virtual machines running on the host, described from the hypervisor process:
-guest name, UUID, vCPUs, configured and resident memory, and the host NICs and
-disk images backing the guest. Metrics from inside the guest are not reported.
+guest name, UUID, vCPUs, CPU usage, configured and resident memory, uptime, and
+the host NICs and disk images backing the guest. A guest in a libvirt
+machine scope adds disk I/O and the memory charged to its cgroup. Metrics from inside the guest are not reported.
 
 Memory is reported twice: the guest's configured RAM, and the hypervisor's
 resident set on the host. The second is normally lower, because guest memory is
@@ -341,9 +349,10 @@ runtime stores them on disk.
 
 The inventory comes from the Docker or Podman API socket, so the account needs
 access to that socket. The runtime walks every layer and volume to answer, which
-takes several seconds on a host with a large image library. The command gives up
-after 90 seconds. If the runtime rejects the query, the command exits with that
-error instead of listing images with zero sizes.
+takes several seconds on a host with a large image library. The query may take
+60 seconds and the whole command 90. If the query fails or runs out of time, the
+command exits with that error instead of listing images with zero sizes. If no
+socket answers, it says so and exits `0`.
 
 Other commands also ask the socket for the runtime's own details when they can
 open it. Only `images` waits for the disk-usage query.
@@ -354,7 +363,7 @@ fields at the top level, with `container_runtime` added beside them.
 | Flag | Type | Default | Description |
 |---|---|---|---|
 | `--sort` | string | `size` | `size`, `shared`, `tag`, `id`, `created` or `used`. Numeric keys order largest first. Any other key is an error |
-| `--filter` | string | *(none)* | Show only images whose tag or ID contains this text (case-insensitive) |
+| `--filter` | string | *(none)* | Show only images whose tag or 12-character short ID contains this text (case-insensitive) |
 | `--unused` | bool | `false` | Show only images no container references |
 | `--limit` | int | `0` | Show at most this many images; `0` shows all |
 
@@ -396,7 +405,7 @@ health, memory modules, container metrics, the image inventory and resource
 limits.
 
 Each check reports `ok`, `degraded` or `unavailable`, with a remedy where it
-has one.
+has one. The exit code is `0` whatever the checks report.
 
 **What the SMART check counts.** It counts the devices that could answer:
 
