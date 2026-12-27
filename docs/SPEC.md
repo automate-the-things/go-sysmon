@@ -14,7 +14,7 @@ It has no in-house module dependencies. Deployment into go-trusted-platform is p
 
 - Owns Linux system monitoring of the host it runs on: CPU, memory, disks, network, accelerators, sensors, containers and VMs.
 - Owns the fleet view built by polling its own peers, and the Prometheus export of its readings.
-- Reads containers and VMs from the host side only; never talks to a container runtime or hypervisor socket.
+- Reads containers and VMs from the host side only. The one runtime socket use is the image inventory: read-only requests to the container runtime's API, where the monitor may open it. Never talks to a hypervisor socket.
 - Never runs on, or monitors, anything but Linux.
 - Never adds a stack dependency, and never builds toward the go-trusted-platform integration before that design is recorded.
 - Streams one way over server-sent events; never uses WebSockets without a real duplex requirement.

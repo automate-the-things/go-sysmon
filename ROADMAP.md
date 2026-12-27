@@ -20,22 +20,25 @@ Runs as infrastructure and aggregates a fleet of hosts.
 - **sensor-metrics** — thermal zones, fans, voltages, power and pressure stall readings — [v0.2.0-alpha](../../releases/tag/v0.2.0-alpha) — done
 - **raid-metrics** — software and MegaRAID arrays with their members, alerted on — [v0.2.0-alpha](../../releases/tag/v0.2.0-alpha) — done
 - **library** — the server and collectors embedded in another Go application, cgo-free and FIPS — [v0.2.0-alpha](../../releases/tag/v0.2.0-alpha) — done
-- **cpu-metrics** — every CPU with per-core usage, temperatures and flags — [v0.3.0-alpha](../../releases/tag/v0.3.0-alpha) — done
-- **memory-metrics** — memory, swap and DIMM detail — [v0.3.0-alpha](../../releases/tag/v0.3.0-alpha) — done
-- **accelerator-metrics** — GPUs and NPUs — [v0.3.0-alpha](../../releases/tag/v0.3.0-alpha) — done
-- **virtualization** — containers and VMs from the host side, images from the runtime socket — [v0.3.0-alpha](../../releases/tag/v0.3.0-alpha) — done
-- **monitor** — one poll loop broadcasting to every subscriber — [v0.3.0-alpha](../../releases/tag/v0.3.0-alpha) — done
-- **event-stream** — SSE with a shared interval and opt-in delta streaming — [v0.3.0-alpha](../../releases/tag/v0.3.0-alpha) — done
-- **tls** — static and per-handshake TLS — [v0.3.0-alpha](../../releases/tag/v0.3.0-alpha) — done
-- **configuration** — settings from a file, the environment and flags, the file reloadable — [v0.3.0-alpha](../../releases/tag/v0.3.0-alpha) — done
-- **alerts** — threshold and state rules evaluated from the configuration — [v0.3.0-alpha](../../releases/tag/v0.3.0-alpha) — done
-- **fleet** — peer polling, roll-up and aggregator trees — [v0.3.0-alpha](../../releases/tag/v0.3.0-alpha) — done
-- **cli** — the host's readings from the terminal, text or JSON — [v0.3.0-alpha](../../releases/tag/v0.3.0-alpha) — done
-- **gui** — desktop app and browser dashboard — [v0.3.0-alpha](../../releases/tag/v0.3.0-alpha) — done
-- **desktop-extensions** — Cinnamon applet and system tray — [v0.3.0-alpha](../../releases/tag/v0.3.0-alpha) — done
-- **wire-types** — one set of snapshot types, generated for the dashboard — [v0.3.0-alpha](../../releases/tag/v0.3.0-alpha) — done
-- **container-image** — Docker and Kubernetes against the host — [v0.3.0-alpha](../../releases/tag/v0.3.0-alpha) — done
-- **release-pipeline** — changelog fragments and tag-driven releases — [v0.3.0-alpha](../../releases/tag/v0.3.0-alpha) — done
+- **cpu-metrics** — every CPU with per-core usage, temperatures and flags — [v0.2.0-alpha](../../releases/tag/v0.2.0-alpha) — done
+- **memory-metrics** — memory, swap and DIMM detail — [v0.2.0-alpha](../../releases/tag/v0.2.0-alpha) — done
+- **memory-metrics** — total RAM as one bar with the ZFS ARC as its own segment, its reclaimable part counted as available — [v0.3.7-alpha](../../releases/tag/v0.3.7-alpha) — done
+- **accelerator-metrics** — GPUs and NPUs — [v0.2.0-alpha](../../releases/tag/v0.2.0-alpha) — done
+- **virtualization** — containers and VMs from the host side, images from the runtime socket — [v0.2.0-alpha](../../releases/tag/v0.2.0-alpha) — done
+- **monitor** — one poll loop broadcasting to every subscriber — [v0.2.0-alpha](../../releases/tag/v0.2.0-alpha) — done
+- **event-stream** — SSE with a shared interval and opt-in delta streaming — [v0.2.0-alpha](../../releases/tag/v0.2.0-alpha) — done
+- **tls** — static and per-handshake TLS — [v0.2.0-alpha](../../releases/tag/v0.2.0-alpha) — done
+- **configuration** — settings from a file, the environment and flags, the file reloadable — [v0.2.0-alpha](../../releases/tag/v0.2.0-alpha) — done
+- **alerts** — threshold and state rules evaluated from the configuration — [v0.2.0-alpha](../../releases/tag/v0.2.0-alpha) — done
+- **fleet** — peer polling, roll-up and aggregator trees — [v0.2.0-alpha](../../releases/tag/v0.2.0-alpha) — done
+- **fleet** — each node's capacity and its headroom against a utilisation target — [v0.3.0-alpha](../../releases/tag/v0.3.0-alpha) — done
+- **cli** — the host's readings from the terminal, text or JSON — [v0.2.0-alpha](../../releases/tag/v0.2.0-alpha) — done
+- **gui** — desktop app and browser dashboard — [v0.2.0-alpha](../../releases/tag/v0.2.0-alpha) — done
+- **desktop-extensions** — Cinnamon applet and system tray — [v0.2.0-alpha](../../releases/tag/v0.2.0-alpha) — done
+- **wire-types** — one set of snapshot types, generated for the dashboard — [v0.2.0-alpha](../../releases/tag/v0.2.0-alpha) — done
+- **container-image** — Docker and Kubernetes against the host — [v0.2.0-alpha](../../releases/tag/v0.2.0-alpha) — done
+- **container-image** — the healthcheck probes the address the server listens on — [v0.3.7-alpha](../../releases/tag/v0.3.7-alpha) — done
+- **release-pipeline** — changelog fragments and tag-driven releases — [v0.2.0-alpha](../../releases/tag/v0.2.0-alpha) — done
 - **release-pipeline** — a green merge that bumps `VERSION` releases — [v0.3.5-alpha](../../releases/tag/v0.3.5-alpha) — done
 - **disk-metrics** — disks report peak throughput since start — [v0.3.0-rc.1](../../releases/tag/v0.3.0-rc.1) — done
 - **drive-slot** — drive-bay health read from the BMC, with a fault alert — [v0.3.3-alpha](../../releases/tag/v0.3.3-alpha) — done
@@ -44,9 +47,10 @@ Runs as infrastructure and aggregates a fleet of hosts.
 - **network-metrics** — wifi adapter detail shows in the GUI — [v0.3.0-rc.1](../../releases/tag/v0.3.0-rc.1) — done
 - **http-api** — server exposes health endpoints — [v0.3.0-rc.1](../../releases/tag/v0.3.0-rc.1) — done
 - **http-api** — forwarded headers honoured only from trusted proxies — [v0.3.0-rc.1](../../releases/tag/v0.3.0-rc.1) — done
+- **prometheus-metrics** — readings and alerts on `/metrics`, remote write and history charts — [v0.2.0-alpha](../../releases/tag/v0.2.0-alpha) — done
 - **prometheus-metrics** — NVMe devices report write counters — [v0.3.0-rc.1](../../releases/tag/v0.3.0-rc.1) — done
 - **remote-deployment** — the watchdog notification never blocks — [v0.3.0-rc.1](../../releases/tag/v0.3.0-rc.1) — done
-- **ci-pipeline** — govulncheck runs at a pinned version — [v0.3.0-alpha](../../releases/tag/v0.3.0-alpha) — done
+- **ci-pipeline** — govulncheck runs at a pinned version — [v0.2.0-alpha](../../releases/tag/v0.2.0-alpha) — done
 - **ci-pipeline** — CI runs in a PR tier and a full tier — [v0.3.0-rc.1](../../releases/tag/v0.3.0-rc.1) — done
 - **ci-pipeline** — CI runs without the host Docker socket — [#107](../../issues/107) — done
 - **project-docs** — roadmap lists the RC milestone — [v0.3.0-rc.1](../../releases/tag/v0.3.0-rc.1) — done
