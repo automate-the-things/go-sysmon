@@ -183,7 +183,8 @@ start a full-tier run with `workflow_dispatch`.
 
 `codeql.yml` also runs on a push to `main`, on `merge_group` and on
 `workflow_dispatch`. Its job is skipped unless the repository variable
-`CODEQL_ADVANCED` is `true`.
+`CODEQL_ADVANCED` is `true`. When a weekly run fails, it opens or updates one
+issue through `failure-issue.yml`, and the next green weekly run closes it.
 
 `desktop.yml`, the [real Cinnamon session](engineering.md#desktop-tests), runs
 on `workflow_dispatch` and on a pull request that changes `extensions/`,
@@ -316,6 +317,17 @@ so prefer the target to running the command by hand. The command exits `0` when
 every reference agrees, `1` when one does not or a pin cannot be read, and `2`
 for a bad command line.
 
+### Image checks
+
+Three more checks in `make lint` read the Dockerfiles and the workflows, and
+need no network:
+
+| Target | Fails when |
+|---|---|
+| `make check-release-builder` | a job container in `release.yml` is not the `Dockerfile`'s `builder` image, digest included |
+| `make check-devcontainer-base` | the devcontainer is not built from that same image, digest included |
+| `make check-runtime-uncached` | the `Dockerfile`'s last stage is not named `runtime`, or a workflow builds the image without `no-cache-filters: runtime`, so the stage's package upgrade could come from the build cache |
+
 ### check-latest
 
 `cmd/checklatest` looks up the latest stable release of every pin:
@@ -429,8 +441,9 @@ URL there names a directory of repository mirrors, which is how an air-gapped
 host checks its actions. Tool versions come from `go list -m`, so they follow
 `GOPROXY` rather than a flag.
 
-A URL that is not absolute, has no host, or uses a scheme the source cannot be
-fetched over is a usage error (exit 2) before anything is fetched.
+A URL that is not absolute, has no host (for `file`, no path), or uses a scheme
+the source cannot be fetched over is a usage error (exit 2) before anything is
+fetched.
 
 The integration suite (`test/integration/tools`) runs the command this way,
 against in-process stand-ins for every source, a module proxy and the GitHub

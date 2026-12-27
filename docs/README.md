@@ -37,7 +37,7 @@ Every feature, its requirements and its status are in the
 | Extension | What it does |
 |-----------|--------------|
 | [Cinnamon applet](extensions/user.md#cinnamon-applet) | Per-core bars and gauges on the panel, full detail in the popup |
-| [System tray](extensions/user.md#system-tray) | Live CPU, RAM, swap and GPU in the notification area |
+| [System tray](extensions/user.md#system-tray) | Live CPU, RAM, swap, load and GPU in the notification area |
 | [Desktop testing](testing/engineering.md#desktop-tests) | How the extensions are tested, in three tiers |
 
 ## Testing
@@ -45,7 +45,7 @@ Every feature, its requirements and its status are in the
 | Topic | What it covers |
 |-------|----------------|
 | [Where testing effort pays](testing/engineering.md#writing-tests) | Six rules for where tests catch real defects, with examples |
-| [Coverage](testing/engineering.md#coverage) | How unit and integration coverage are measured per package, the 90% floor, and where each package stands |
+| [Coverage](testing/engineering.md#coverage) | How unit and integration coverage are measured per package, the 90% floor, and what the integration floor leaves out |
 | [Integration tests](testing/engineering.md#integration-tests) | The devcontainer the integration suite runs in, and its make targets |
 | [Build shapes](testing/architecture.md#build-shapes) | Every build-tag set the project ships, and the gates that vet, lint and test each one |
 | [CI tiers](testing/architecture.md#ci-tiers) | Which CI jobs every pull request runs, which run only on `main`, on demand or with the `ci:full` label, and how CI Passed gates both |

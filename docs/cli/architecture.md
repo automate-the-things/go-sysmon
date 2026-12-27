@@ -5,7 +5,8 @@
 
 Two packages, split along a deliberate line:
 
-- `cmd/sysmon/` — Cobra commands, flags, mode selection
+- `cmd/sysmon/` — Cobra commands, flags, mode selection, and the wiring of `serve`,
+  the GUI and the tray
 - `pkg/cli/` — rendering, and nothing else
 
 `pkg/cli` never collects. Every render function takes an `io.Writer` and a
@@ -14,16 +15,16 @@ testable against a fixture snapshot without touching hardware.
 
 | Function            | Renders                                             |
 |---------------------|-----------------------------------------------------|
-| `RenderOverview`    | Everything, summarised                              |
+| `RenderOverview`    | The host summarised, without containers and VMs     |
 | `RenderHost`        | Hostname, OS, kernel, uptime, boot time             |
-| `RenderCPU`         | Topology, per-core usage, temperatures, voltages    |
+| `RenderCPU`         | Topology, per-core usage, temperatures, voltages, package power, throttle counters |
 | `RenderMemory`      | RAM and swap, plus the DIMM table                   |
 | `RenderStorage`     | Per-disk detail with SMART and NVMe health          |
 | `RenderNetwork`     | Per-interface detail with traffic                   |
 | `RenderGPU`         | Per-GPU detail with utilisation bars                |
 | `RenderNPU`         | Per-NPU detail: residency, utilisation, clients     |
 | `RenderContainers`  | Containers, plus the attention block                |
-| `RenderVMs`         | Guests, their disks and their host NICs             |
+| `RenderVMs`         | Guests, their CPU, memory, disks and host NICs      |
 | `RenderImages`      | Image inventory and reclaimable space               |
 
 ## Error propagation
@@ -47,6 +48,7 @@ In `pkg/cli/format.go`:
 - `formatHours` — hours to years and days, for power-on time
 - `formatDataUnits` — NVMe data units, which are 512,000 bytes each, to something readable
 - `formatTable` — column-aligned output with widths measured from the content
+- `formatStackDetection` — whether the host has a container runtime or a VM stack
 
 ## JSON mode
 
@@ -64,6 +66,8 @@ no matter how much the collector has to say.
 `images`, which always runs once and ignores the flag. With `--refresh` set it:
 
 1. Builds one `SystemCollector` with tiering disabled, so every frame is fresh
+   except the drive bays and the runtime's disk usage, which the collector
+   refreshes in the background at their own pace
 2. Collects a snapshot
 3. Clears the terminal with `\033[H\033[2J`
 4. Renders

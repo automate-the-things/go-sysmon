@@ -42,8 +42,8 @@ Run these before a change is done.
 | `make gosec` and `make vulncheck` | Security analysis and known vulnerabilities |
 
 `make ci-fast` runs lint, the unit, FIPS and extension tests, the security
-checks and the builds. `make ci` adds the integration and browser suites.
-Neither runs `make coverage`.
+checks, the dashboard bundle check and the builds. `make ci` adds the
+integration and browser suites. Neither runs `make coverage`.
 
 Run these as well when the change touches their area:
 
@@ -88,11 +88,13 @@ default shape.
   `fmt.Errorf` are not used in production code.
 - A `_test.go` file may build a throwaway cause with either.
 - Every returned error is checked, in test code too. `_ = f.Close()` is reported
-  like `f.Close()`. Only the `fmt.Fprint` family is excluded.
+  like `f.Close()`. `.golangci.yml` excludes only the `fmt.Fprint` family;
+  errcheck itself also skips `fmt.Print` and writes to a `strings.Builder`.
 - `//nolint` may not name `errcheck`, `errname`, `forbidigo` or `all`, and may
   not leave the linter out.
 
-`make lint` enforces these through `.golangci.yml` and `make check-nolint`.
+`make lint` enforces these through `.golangci.yml` and `make check-nolint`, with
+one gap: it does not report a sentinel value built from a named error type.
 
 ## Package targets
 

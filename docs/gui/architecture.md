@@ -8,15 +8,21 @@ the dashboard and the desktop window show the same data from one codebase.
 
 ## Build tags
 
-GUI code compiles only under the `desktop` tag. Stubs stand in otherwise, so
-the server build has no reference to GTK or WebKit at all:
+Code that touches Wails compiles only under the `desktop` tag, and the tray
+needs `systray` as well. Stubs stand in otherwise, so the server build has no
+reference to GTK or WebKit at all:
 
-| File              | Tag        | Purpose                            |
-|-------------------|------------|------------------------------------|
-| `gui_desktop.go`  | `desktop`  | Wails setup and lifecycle          |
-| `gui_stub.go`     | `!desktop` | Returns `GUIUnavailableError`      |
-| `emit_desktop.go` | `desktop`  | Wails event emitter                |
-| `emit_stub.go`    | `!desktop` | No-op emitter                      |
+| File              | Tag                    | Purpose                            |
+|-------------------|------------------------|------------------------------------|
+| `gui_desktop.go`  | `desktop`              | Wails setup and lifecycle          |
+| `gui_stub.go`     | `!desktop`             | Returns `GUIUnavailableError`      |
+| `emit_desktop.go` | `desktop`              | Wails event emitter                |
+| `emit_stub.go`    | `!desktop`             | No-op emitter                      |
+| `tray_desktop.go` | `desktop && systray`   | The tray icon and its menu         |
+| `tray_stub.go`    | `!desktop \|\| !systray` | No-op tray                       |
+
+`bindings.go`, which holds `MonitorBinding`, has no tag and compiles in every
+build.
 
 This split is why there are two binaries. The dynamic linker resolves GTK and
 WebKit before `main()` runs, so a desktop binary on a headless host dies with a
@@ -34,13 +40,13 @@ neither and runs on a headless host.
 4. `streamToFrontend` runs the delta stream and emits each frame as a
    `sysmon:full` or `sysmon:delta` event.
 5. `OnBeforeClose` hides the window rather than quitting, when the tray is up.
-6. `OnShutdown` stops the tray, then the monitor.
+6. `OnShutdown` stops the tray, then the frame stream, then the monitor.
 
 `SetInterval` adjusts the cadence in place, as the server does, and keeps every
 reading the monitor has accumulated. A control named "polling interval" that
 also restarted collection would be a second, unnamed action. The binding's
-`RWMutex` guards `ctx` and the stream's cancel function; the monitor pointer does
-not change.
+`RWMutex` guards `ctx`, the stream's cancel function and the channel that closes
+when the stream has exited; the monitor pointer does not change.
 
 ## Assets
 
@@ -418,7 +424,7 @@ each. The NPU panel's client list is a plain table.
 A caller supplies columns (each with an optional `sortValue`) and a snippet that
 renders one row's cells. The component owns filtering, ordering and paging.
 Controls are a search box, a 10/25/50/100 page-size selector, and a `«  n / m  »`
-pager with a "Showing 1-25 of 84" range.
+pager with a "Showing 1–25 of 84" range.
 
 - Numeric columns sort largest-first on the first click. For CPU, memory and
   size, that is the end you are looking for.
