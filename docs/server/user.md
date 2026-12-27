@@ -30,13 +30,15 @@ curl -s http://127.0.0.1:8080/api/snapshot | jq .host
 ## Common tasks
 
 - **Change the refresh rate.** The dropdown in the dashboard, or
-  `curl -X POST -d '{"interval_ms":5000}' http://host:8080/api/interval`. It is
-  shared by everyone viewing the node.
+  `curl -X POST -d '{"interval_ms":5000}' http://host:8080/api/interval`. Both
+  accept `500`, `1000`, `5000`, `10000`, `15000`, `30000` and `60000`. The rate
+  is shared by everyone viewing the node.
 - **Serve HTTPS.** Add `--tls-cert` and `--tls-key`, and use `https://`; see
   [Terminating TLS](#terminating-tls-in-sysmon-instead).
 - **Use a config file.** Put settings in `/etc/go-sysmon/sysmon.yaml` (or pass
-  `--config`). Reload it with `kill -HUP <pid>` or `systemctl reload`; set
-  `server.watch: true` to reload when the file changes. The dashboard's
+  `--config`). Reload it with `kill -HUP <pid>`, or with `systemctl reload
+  go-sysmon` for the unit `make deploy` installs; set `server.watch: true` to
+  reload when the file changes. The dashboard's
   settings view shows what is in force; the journal lists settings that await a
   restart. See [Configuration](../configuration/user.md).
 - **Set alert thresholds.** The `alerts:` section of the config file; see
@@ -146,7 +148,8 @@ process list of one.
 | `-v /var/run/docker.sock:/var/run/docker.sock:ro` | No image inventory. Container CPU, memory and I/O still work: those come from cgroups |
 
 Run `docker compose exec sysmon sysmon-server doctor` to check SMART, memory
-module details, cgroups and the runtime socket under the current settings. It
+module details, cgroups, the runtime socket and the memory limit under the
+current settings. It
 does not check `pid: host`, `network_mode: host` or temperatures.
 
 The Containers and Virtualization tabs never disappear here for want of a
@@ -326,8 +329,10 @@ every symlink on the config path and reloads when any of them is swapped; see
   next sync of the pod, typically within a minute. The service reloads as soon
   as the swap lands.
 
-Settings consumed at startup (`server.addr`, the TLS files, `server.watch`
-itself) still need the pod restarted; a reload reports them as deferred.
+Settings consumed at startup (`server.addr`, the TLS files,
+`server.trusted_proxies`, `server.watch` itself, and everything under
+`fleet.tls` and `bmc`) still need the pod restarted; a reload reports them as
+deferred.
 
 ## Deployment
 
@@ -422,8 +427,9 @@ installs the binary, a dedicated service account and a hardened systemd unit;
 see the [deployment guide](../deployment/user.md).
 
 To drop a build somewhere and run it by hand, use `make deploy-binary
-HOST=<host>`. It builds the binary, checks the target, copies the binary and
-verifies it. Nothing supervises the result and nothing starts it at boot. Its
+HOST=<host>`. It builds the binary, refuses a target that is not x86-64, prints
+the target's glibc version without comparing it, copies the binary and runs its
+`version` command there. Nothing supervises the result and nothing starts it at boot. Its
 variables are in [the deployment CLI page](../deployment/cli.md#make-deploy-binary).
 Without Make:
 
@@ -439,7 +445,7 @@ The target needs:
 | Requirement | Why |
 |---|---|
 | Linux, matching architecture | The binary is compiled for one. A released binary needs no more than the architecture's baseline CPU ([below](#which-cpus-a-binary-starts-on)) |
-| glibc at least as new as the build host's | The binary is dynamically linked |
+| glibc at least as new as the newest glibc version the binary references | The binary is dynamically linked. The build host's own glibc can be newer |
 | A free TCP port | The dashboard listens on it |
 
 To find the minimum glibc a binary requires:
