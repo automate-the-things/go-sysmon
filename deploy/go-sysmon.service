@@ -46,8 +46,9 @@ TasksMax=64
 
 # CAP_SYS_ADMIN: NVMe and MegaRAID SMART passthrough ioctls.
 # CAP_DAC_OVERRIDE: opening the root-only /dev/nvmeN and /dev/ipmi0 nodes.
-# CAP_SYS_RAWIO is omitted: the ATA HDIO passthrough in
-# pkg/collector/smart_ata.go crashes the service on some RAID-backed disks.
+# CAP_SYS_RAWIO is omitted, so SMART is not read from directly attached SATA or
+# SAS disks: the kernel requires it for ATA passthrough. Reading with it is not
+# confirmed on RAID-backed boot disks.
 AmbientCapabilities=CAP_SYS_ADMIN CAP_DAC_OVERRIDE
 CapabilityBoundingSet=CAP_SYS_ADMIN CAP_DAC_OVERRIDE
 NoNewPrivileges=yes
