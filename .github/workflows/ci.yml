@@ -139,6 +139,9 @@ jobs:
           python3 -I .github/workflows/testdata/code-review-v5180-tests.py .github/workflows/code-review.yml
           python3 -I .github/workflows/testdata/code-review-claude-v111-tests.py
 
+      - name: SBOM generator tests
+        run: make test-sbom
+
       # Its own step so a signing failure is named in the job list rather than
       # buried in lint output. On a push to main there is no pull_request
       # context, the base is empty, and the scan reports SKIPPED -- correctly,
@@ -325,6 +328,13 @@ jobs:
       # release -- and a tag that is compiled one way is not tested (#100).
       - name: Build both prometheus shapes
         run: make build-both
+
+      # The real tools on the binaries just built. A component with no licence,
+      # or a file that disagrees with its binary, fails here and not at release.
+      - name: Generate SBOMs
+        run: |
+          make tool-cyclonedx-gomod
+          make sbom SBOM_BINARIES="bin/sysmon bin/sysmon-server"
 
       - name: Verify the server binary runs
         run: |

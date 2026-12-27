@@ -1,0 +1,300 @@
+{
+ "$schema": "http://cyclonedx.org/schema/bom-1.5.schema.json",
+ "bomFormat": "CycloneDX",
+ "specVersion": "1.5",
+ "serialNumber": "urn:uuid:17a4d003-e1cc-4859-be02-25835a0a98de",
+ "version": 1,
+ "metadata": {
+  "timestamp": "2026-12-27T08:10:47.814Z",
+  "lifecycles": [
+   {
+    "phase": "pre-build"
+   }
+  ],
+  "tools": [
+   {
+    "vendor": "npm",
+    "name": "cli",
+    "version": "11.21.3"
+   }
+  ],
+  "component": {
+   "bom-ref": "sysmon-frontend@0.1.0",
+   "type": "library",
+   "name": "frontend",
+   "version": "0.1.0",
+   "scope": "required",
+   "purl": "pkg:npm/sysmon-frontend@0.1.0",
+   "properties": [
+    {
+     "name": "cdx:npm:package:private",
+     "value": "true"
+    }
+   ],
+   "externalReferences": []
+  }
+ },
+ "components": [
+  {
+   "bom-ref": "tslib@2.8.1",
+   "type": "library",
+   "name": "tslib",
+   "version": "2.8.1",
+   "scope": "optional",
+   "purl": "pkg:npm/tslib@2.8.1",
+   "properties": [
+    {
+     "name": "cdx:npm:package:development",
+     "value": "true"
+    },
+    {
+     "name": "cdx:npm:package:bundled",
+     "value": "true"
+    }
+   ],
+   "licenses": [
+    {
+     "license": {
+      "id": "0BSD"
+     }
+    }
+   ]
+  },
+  {
+   "bom-ref": "daisyui@5.8.3",
+   "type": "library",
+   "name": "daisyui",
+   "version": "5.8.3",
+   "scope": "required",
+   "purl": "pkg:npm/daisyui@5.8.3",
+   "properties": [],
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "04232c7ca3a0c71616b78b587b31a49fd551ff8214aad9cf151481bc18dabc8de7f2c7e4dadd02135a06938c90252b1de71e9b793d68199b7f594bd57843f8d2"
+    }
+   ],
+   "licenses": [
+    {
+     "license": {
+      "id": "MIT"
+     }
+    }
+   ]
+  },
+  {
+   "bom-ref": "echarts@6.1.0",
+   "type": "library",
+   "name": "echarts",
+   "version": "6.1.0",
+   "scope": "required",
+   "purl": "pkg:npm/echarts@6.1.0",
+   "properties": [],
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "ab4c9a14f8200bd15476c587e1b95abd15859b176b22875b92828d02326e74023a080f6034fc47b55d917193447a9655964e32bc16243a46e4e87215a48c8764"
+    }
+   ],
+   "licenses": [
+    {
+     "license": {
+      "id": "Apache-2.0"
+     }
+    }
+   ]
+  },
+  {
+   "bom-ref": "esm-env@1.2.2",
+   "type": "library",
+   "name": "esm-env",
+   "version": "1.2.2",
+   "scope": "required",
+   "purl": "pkg:npm/esm-env@1.2.2",
+   "properties": [],
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "129c6bbfe36bfc268be1970518f24860b585a26f98795d43a8c2c726811df52611c4d6da16bb81c1f117fe49075097f9e63dbe4d46e60dc9ae8a56cfd539971c"
+    }
+   ],
+   "licenses": [
+    {
+     "license": {
+      "id": "MIT"
+     }
+    }
+   ]
+  },
+  {
+   "bom-ref": "svelte@5.63.0",
+   "type": "library",
+   "name": "svelte",
+   "version": "5.63.0",
+   "scope": "required",
+   "purl": "pkg:npm/svelte@5.63.0",
+   "properties": [],
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "b425ccb2ee73456e8363c544a075210be150aebabdccd596d3f4e28c468fe1125562295d4a5d8ce4cc16b58c84f8d3c14b8e7fb08e7bd63793e8e1831f94ece5"
+    }
+   ],
+   "licenses": [
+    {
+     "license": {
+      "id": "MIT"
+     }
+    }
+   ]
+  },
+  {
+   "bom-ref": "tailwindcss@4.3.5",
+   "type": "library",
+   "name": "tailwindcss",
+   "version": "4.3.5",
+   "scope": "required",
+   "purl": "pkg:npm/tailwindcss@4.3.5",
+   "properties": [],
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "15c424f41b9f7e610724fd86d17981d92a6553568b4c8ee3d3b2ae9e4f94ef8372f978963adcd7cfd6ae8c567f6af9edc357b670ebffdcf920cdf950ee05f6bd"
+    }
+   ],
+   "licenses": [
+    {
+     "license": {
+      "id": "MIT"
+     }
+    }
+   ]
+  },
+  {
+   "bom-ref": "tslib@2.3.0",
+   "type": "library",
+   "name": "tslib",
+   "version": "2.3.0",
+   "scope": "required",
+   "purl": "pkg:npm/tslib@2.3.0",
+   "properties": [],
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "37cda8a32c55366ea1d6b88b0a8c92f5eddfb89dc0306db3219b3619dd404dc4858d2036dd0d1fce38d97a1d236c9bd65436747094fcc9a34d69a5c7cee78d8e"
+    }
+   ],
+   "licenses": [
+    {
+     "license": {
+      "id": "0BSD"
+     }
+    }
+   ]
+  },
+  {
+   "bom-ref": "vite@8.4.5",
+   "type": "library",
+   "name": "vite",
+   "version": "8.4.5",
+   "scope": "optional",
+   "purl": "pkg:npm/vite@8.4.5",
+   "properties": [
+    {
+     "name": "cdx:npm:package:development",
+     "value": "true"
+    }
+   ],
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "0f5a411a602abee604570f73dd52be3ba7c97c1c2be7f0bc0c5a3ba1396cefdcb481fde52f25c8d731a7f13d6640c7a766d75c48fb6c07a6a0d15b17dec2c084"
+    }
+   ],
+   "licenses": [
+    {
+     "license": {
+      "id": "MIT"
+     }
+    }
+   ]
+  },
+  {
+   "bom-ref": "zrender@6.1.0",
+   "type": "library",
+   "name": "zrender",
+   "version": "6.1.0",
+   "scope": "required",
+   "purl": "pkg:npm/zrender@6.1.0",
+   "properties": [],
+   "hashes": [
+    {
+     "alg": "SHA-512",
+     "content": "a0418c0c1ea938fd92e8ec114783dd56feb5d33ae39c0dc187e267486d767d826504a8ed340a046f97d252808e3883651fde88d9f537f3f03652944ab3aef161"
+    }
+   ],
+   "licenses": [
+    {
+     "license": {
+      "id": "BSD-3-Clause"
+     }
+    }
+   ]
+  }
+ ],
+ "dependencies": [
+  {
+   "ref": "sysmon-frontend@0.1.0",
+   "dependsOn": [
+    "daisyui@5.8.3",
+    "echarts@6.1.0",
+    "svelte@5.63.0",
+    "tailwindcss@4.3.5",
+    "vite@8.4.5"
+   ]
+  },
+  {
+   "ref": "tslib@2.8.1",
+   "dependsOn": []
+  },
+  {
+   "ref": "daisyui@5.8.3",
+   "dependsOn": []
+  },
+  {
+   "ref": "echarts@6.1.0",
+   "dependsOn": [
+    "tslib@2.3.0",
+    "zrender@6.1.0"
+   ]
+  },
+  {
+   "ref": "esm-env@1.2.2",
+   "dependsOn": []
+  },
+  {
+   "ref": "svelte@5.63.0",
+   "dependsOn": [
+    "esm-env@1.2.2"
+   ]
+  },
+  {
+   "ref": "tailwindcss@4.3.5",
+   "dependsOn": []
+  },
+  {
+   "ref": "tslib@2.3.0",
+   "dependsOn": []
+  },
+  {
+   "ref": "vite@8.4.5",
+   "dependsOn": []
+  },
+  {
+   "ref": "zrender@6.1.0",
+   "dependsOn": [
+    "tslib@2.3.0"
+   ]
+  }
+ ]
+}

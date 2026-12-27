@@ -1,0 +1,148 @@
+{
+ "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
+ "bomFormat": "CycloneDX",
+ "specVersion": "1.6",
+ "version": 1,
+ "metadata": {
+  "tools": [
+   {
+    "vendor": "CycloneDX",
+    "name": "cyclonedx-gomod",
+    "version": "v1.12.0",
+    "externalReferences": [
+     {
+      "url": "https://github.com/CycloneDX/cyclonedx-gomod",
+      "type": "vcs"
+     },
+     {
+      "url": "https://cyclonedx.org",
+      "type": "website"
+     }
+    ]
+   }
+  ],
+  "component": {
+   "bom-ref": "pkg:golang/github.com/jeremyhahn/go-sysmon@v0.0.0-20261227080630-b4be7ab24292?type=module",
+   "type": "application",
+   "name": "github.com/jeremyhahn/go-sysmon",
+   "version": "v0.0.0-20261227080630-b4be7ab24292",
+   "licenses": [
+    {
+     "license": {
+      "id": "Apache-2.0"
+     }
+    }
+   ],
+   "purl": "pkg:golang/github.com/jeremyhahn/go-sysmon@v0.0.0-20261227080630-b4be7ab24292?goarch=amd64&goos=linux&type=module",
+   "externalReferences": [
+    {
+     "url": "https://github.com/jeremyhahn/go-sysmon",
+     "type": "vcs"
+    }
+   ]
+  }
+ },
+ "components": [
+  {
+   "bom-ref": "pkg:golang/fyne.io/systray@v1.12.2?type=module",
+   "type": "library",
+   "name": "fyne.io/systray",
+   "version": "v1.12.2",
+   "scope": "required",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "63c0d9c602c7b1542deab63d66b92483e8faed2eefbffd45daf88e58a3e955e0"
+    }
+   ],
+   "licenses": [
+    {
+     "license": {
+      "id": "Apache-2.0"
+     }
+    }
+   ],
+   "purl": "pkg:golang/fyne.io/systray@v1.12.2?goarch=amd64&goos=linux&type=module"
+  },
+  {
+   "bom-ref": "pkg:golang/github.com/fsnotify/fsnotify@v1.10.1?type=module",
+   "type": "library",
+   "name": "github.com/fsnotify/fsnotify",
+   "version": "v1.10.1",
+   "scope": "required",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "6f4fd4cc07fdc91e6b85fdd13e6f607f77a104fa5fd2864a223b692abc79f47a"
+    }
+   ],
+   "licenses": [
+    {
+     "license": {
+      "id": "BSD-3-Clause"
+     }
+    }
+   ],
+   "purl": "pkg:golang/github.com/fsnotify/fsnotify@v1.10.1?goarch=amd64&goos=linux&type=module"
+  },
+  {
+   "bom-ref": "pkg:golang/golang.org/x/sys@v0.51.0?type=module",
+   "type": "library",
+   "name": "golang.org/x/sys",
+   "version": "v0.51.0",
+   "scope": "required",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "1a241b239488b0f2ba8a3bc76c425371c1df569bb535e50ece4d88d288e453fb"
+    }
+   ],
+   "licenses": [
+    {
+     "license": {
+      "id": "BSD-3-Clause"
+     }
+    }
+   ],
+   "purl": "pkg:golang/golang.org/x/sys@v0.51.0?goarch=amd64&goos=linux&type=module"
+  },
+  {
+   "bom-ref": "pkg:golang/std@go1.27.5?type=module",
+   "type": "library",
+   "name": "std",
+   "version": "go1.27.5",
+   "scope": "required",
+   "purl": "pkg:golang/std@go1.27.5?goarch=amd64&goos=linux&type=module"
+  }
+ ],
+ "dependencies": [
+  {
+   "ref": "pkg:golang/github.com/jeremyhahn/go-sysmon@v0.0.0-20261227080630-b4be7ab24292?type=module",
+   "dependsOn": [
+    "pkg:golang/fyne.io/systray@v1.12.2?type=module",
+    "pkg:golang/golang.org/x/sys@v0.51.0?type=module",
+    "pkg:golang/std@go1.27.5?type=module"
+   ]
+  },
+  {
+   "ref": "pkg:golang/fyne.io/systray@v1.12.2?type=module",
+   "dependsOn": [
+    "pkg:golang/golang.org/x/sys@v0.51.0?type=module"
+   ]
+  },
+  {
+   "ref": "pkg:golang/github.com/fsnotify/fsnotify@v1.10.1?type=module",
+   "dependsOn": [
+    "pkg:golang/golang.org/x/sys@v0.51.0?type=module"
+   ]
+  },
+  {
+   "ref": "pkg:golang/golang.org/x/sys@v0.51.0?type=module",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:golang/std@go1.27.5?type=module",
+   "dependsOn": []
+  }
+ ]
+}

@@ -1,0 +1,11 @@
+# Licences `make sbom` cannot read from a component itself. Format:
+#
+#   ecosystem | name | version | SPDX id | where the licence is stated
+#
+# The ecosystem is go or npm. A line supplies a licence only to a component that
+# has none, and an unused line fails. It binds one version, so a bump asks for
+# the licence to be read again. `std` is the exception: its version is `*`,
+# because it follows the go line of go.mod. Read the licence at the place the
+# line names before you add it.
+
+go | std | * | BSD-3-Clause | the LICENSE file at the root of the Go distribution, https://go.dev/LICENSE

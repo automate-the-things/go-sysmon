@@ -101,6 +101,7 @@ GOLANGCI_LINT_VERSION := v2.16.0
 ACTIONLINT_VERSION := v1.7.12
 GOSEC_VERSION := v2.31.0
 GOVULNCHECK_VERSION := v1.11.0
+CYCLONEDX_GOMOD_VERSION := v1.12.0
 
 # The module each tool is released from, which is what check-latest asks for
 # the latest version of, and the package inside it that is installed.
@@ -108,11 +109,13 @@ GOLANGCI_LINT_MOD := github.com/golangci/golangci-lint/v2
 ACTIONLINT_MOD := github.com/rhysd/actionlint
 GOSEC_MOD := github.com/securego/gosec/v2
 GOVULNCHECK_MOD := golang.org/x/vuln
+CYCLONEDX_GOMOD_MOD := github.com/CycloneDX/cyclonedx-gomod
 
 GOLANGCI_LINT_PKG := $(GOLANGCI_LINT_MOD)/cmd/golangci-lint
 ACTIONLINT_PKG := $(ACTIONLINT_MOD)/cmd/actionlint
 GOSEC_PKG := $(GOSEC_MOD)/cmd/gosec
 GOVULNCHECK_PKG := $(GOVULNCHECK_MOD)/cmd/govulncheck
+CYCLONEDX_GOMOD_PKG := $(CYCLONEDX_GOMOD_MOD)/cmd/cyclonedx-gomod
 
 # Base releases and Node.js. Go is pinned by go.mod's go directive, which the
 # workflows read through setup-go's go-version-file. Node.js is pinned in
@@ -136,7 +139,7 @@ PIN_ARGS = -node-file $(NODE_VERSION_FILE) -debian $(DEBIAN_RELEASE) -ubuntu $(U
 # PINNED_TOOLS names every pinned tool by its variable prefix; check-latest
 # checks each one. A tool pinned above and missing here is a tool nothing keeps
 # current, so add it to both.
-PINNED_TOOLS := GOLANGCI_LINT ACTIONLINT GOSEC GOVULNCHECK
+PINNED_TOOLS := GOLANGCI_LINT ACTIONLINT GOSEC GOVULNCHECK CYCLONEDX_GOMOD
 
 # TOOL verifies a binary against its pin, and installs the pin when asked.
 TOOL := ./scripts/tool.sh
@@ -159,6 +162,7 @@ GOLANGCI_LINT ?= $(call tool,golangci-lint)
 ACTIONLINT ?= $(call tool,actionlint)
 GOSEC ?= $(call tool,gosec)
 GOVULNCHECK ?= $(call tool,govulncheck)
+CYCLONEDX_GOMOD ?= $(call tool,cyclonedx-gomod)
 
 # Cinnamon applet paths
 APPLET_UUID := sysmon-go@sysmon
@@ -179,7 +183,7 @@ INTERVAL ?= 1000
         ci ci-fast vulncheck gosec audit check-signed check-conflicts check-cgo-clean release-build release-build-desktop changelog-assemble check-changelog clean-dist \
         build-both generate check-generated check-ts check-nolint \
         check-build-tags check-release-builder check-devcontainer-base check-cpu-baseline test-fips check-pins check-latest check-runtime-uncached \
-        tools tool-golangci-lint tool-actionlint tool-gosec tool-govulncheck \
+        tools tool-golangci-lint tool-actionlint tool-gosec tool-govulncheck tool-cyclonedx-gomod sbom test-sbom \
         install-extension-cinnamon uninstall-extension-cinnamon scan-image scan-image-sarif \
         test-extensions test-extensions-desktop desktop-docker-build \
 
@@ -547,7 +551,8 @@ check-ts: $(FRONTEND_STAMP)
 
 # tools installs every pinned analysis tool that is missing or at the wrong
 # version, and leaves a matching one alone. The per-tool targets let a CI job
-# fetch only what it runs.
+# fetch only what it runs. cyclonedx-gomod is left out: only `make sbom` runs
+# it, and `make tool-cyclonedx-gomod` installs it.
 tools: tool-golangci-lint tool-actionlint tool-gosec tool-govulncheck
 
 tool-golangci-lint:
@@ -561,6 +566,9 @@ tool-gosec:
 
 tool-govulncheck:
 	@$(TOOL) ensure "$(GOVULNCHECK)" $(GOVULNCHECK_PKG) $(GOVULNCHECK_VERSION) "$(GOBIN_DIR)" "$(origin GOVULNCHECK)"
+
+tool-cyclonedx-gomod:
+	@$(TOOL) ensure "$(CYCLONEDX_GOMOD)" $(CYCLONEDX_GOMOD_PKG) $(CYCLONEDX_GOMOD_VERSION) "$(GOBIN_DIR)" "$(origin CYCLONEDX_GOMOD)"
 
 # check-signed fails when a commit on this branch carries no signature.
 #
@@ -748,7 +756,7 @@ clean-dist:
 
 clean: clean-dist
 	go clean ./...
-	rm -rf bin/ /tmp/coverage-*.out $(TEST_LOG_DIR)
+	rm -rf bin/ /tmp/coverage-*.out $(TEST_LOG_DIR) $(SBOM_DIR)
 	rm -rf $(FRONTEND_DIR)/dist $(FRONTEND_DIR)/node_modules
 
 ## Deployment
@@ -984,6 +992,42 @@ release-build-desktop: build-frontend
 BINARIES ?= $(filter-out %.sha256,$(wildcard $(RELEASE_DIR)/sysmon-*))
 check-cpu-baseline:
 	@./scripts/check-cpu-baseline.sh $(BINARIES)
+
+# sbom writes a CycloneDX SBOM for each binary in SBOM_BINARIES and one for the
+# Go module, into SBOM_DIR. scripts/sbom.py merges what the tools report and
+# fails when a component has no version or licence, or when a file disagrees
+# with its binary. A licence no tool can read goes in build/sbom-licences.
+#
+#   make tool-cyclonedx-gomod
+#   make sbom SBOM_BINARIES="bin/sysmon bin/sysmon-server"
+#
+# SBOM_DIR is not RELEASE_DIR: release code takes every sysmon-* file there for
+# a binary. SBOM_COMMIT is the commit the module's file names, so it has to be
+# the one checked out. npm lists every package, not --omit dev, which also
+# drops a shipped package that a dev tool depends on; sbom.py leaves out what
+# the lockfile marks dev.
+SBOM_DIR ?= sbom
+SBOM_BINARIES ?= $(BINARIES)
+SBOM_COMMIT ?= $(shell git rev-parse HEAD)
+sbom: $(FRONTEND_STAMP)
+	@$(TOOL) check "$(CYCLONEDX_GOMOD)" $(CYCLONEDX_GOMOD_PKG) $(CYCLONEDX_GOMOD_VERSION) || { echo "Run: make tool-cyclonedx-gomod" >&2; exit 1; }
+	@test -n "$(strip $(SBOM_BINARIES))" || { echo "sbom: no binaries; name them with SBOM_BINARIES" >&2; exit 1; }
+	@test "$(SBOM_COMMIT)" = "$$(git rev-parse HEAD)" || { echo "sbom: SBOM_COMMIT is not the checked-out commit" >&2; exit 1; }
+	@set -e; parts=$$(mktemp -d); trap 'rm -rf "$${parts:?}"' EXIT; \
+	"$(CYCLONEDX_GOMOD)" mod -json -std -licenses -assert-licenses -noserial -notimestamp -output "$$parts/mod.json" .; \
+	(cd $(FRONTEND_DIR) && npm sbom --sbom-format cyclonedx --package-lock-only) > "$${parts:?}/npm.json"; \
+	for b in $(SBOM_BINARIES); do \
+		part="$${parts:?}/$$(basename "$$b")"; \
+		"$(CYCLONEDX_GOMOD)" bin -json -std -noserial -notimestamp -output "$$part.json" "$$b"; \
+		go version -m "$$b" > "$${part:?}.txt"; \
+	done; \
+	python3 -I -B scripts/sbom.py merge --parts "$$parts" --frontend $(FRONTEND_DIR) \
+		--overrides build/sbom-licences --version "v$(VERSION)" --commit "$(SBOM_COMMIT)" \
+		--out "$(SBOM_DIR)" $(SBOM_BINARIES)
+
+# test-sbom runs the tests of scripts/sbom.py on fixtures. No network.
+test-sbom:
+	python3 -I -B scripts/sbom-test.py
 
 # RELEASE is read LITERALLY by the two targets below. A command-line variable
 # is auto-exported, and `$(RELEASE)` would expand it while make builds the

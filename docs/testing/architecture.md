@@ -130,6 +130,15 @@ without printing its URL. The Format, Vet & Lint job also runs it as its own
 step before the frontend install, because an entry from a registry CI cannot
 reach would make that install time out before `make lint` starts.
 
+`make test-sbom` runs the tests of the SBOM generator (`scripts/sbom.py`) on
+fixtures, in the Format, Vet & Lint job. The Build Binaries job then runs
+`make sbom` on the two binaries it built, which writes a CycloneDX file for each
+and one for the Go module into `sbom/`. It fails when a component has no version
+or licence, when a file lists other modules than `go version -m` prints for its
+binary, or when it lists other npm packages than the lockfile ships. A licence
+the tools cannot read is stated in `build/sbom-licences`. The job fetches
+cyclonedx-gomod and the licences of the modules over the network.
+
 The latest-version check is its own workflow, `check-latest.yml`, run daily on
 a schedule, with `workflow_dispatch`, and on a PR that changes the check
 ([the daily workflow](#the-daily-workflow)).
@@ -259,7 +268,7 @@ defect in whatever PR happens to be open, and it must not fail one.
 | Pin | Source | Read by | Repeated in (checked by check-pins) |
 |---|---|---|---|
 | Go | `go` directive in `go.mod` | setup-go `go-version-file` | `golang:` image tags |
-| Dev tools | `*_VERSION` in the `Makefile` (module in `*_MOD`, listed in `PINNED_TOOLS`) | `make tools` and every lint and scan target | none |
+| Dev tools | `*_VERSION` in the `Makefile` (module in `*_MOD`, listed in `PINNED_TOOLS`) | `make tools` and every lint and scan target; cyclonedx-gomod by `make tool-cyclonedx-gomod` and `make sbom` | none |
 | Node.js | `.node-version` (`NODE_VERSION_FILE`) | setup-node `node-version-file` | `node:` image tags |
 | Debian | `DEBIAN_RELEASE` in the `Makefile` | none | `debian:` tags, and the base variant of `golang:` and `node:` tags |
 | Ubuntu | `UBUNTU_RELEASE` in the `Makefile` | none | `ubuntu:` tags |
