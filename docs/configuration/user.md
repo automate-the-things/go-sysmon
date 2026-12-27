@@ -27,10 +27,13 @@ the config file, `SYSMON_SERVER_ADDR=:8081`, or `--addr :8081`, in that rising
 order. A flag counts only when it is given; one left at its default does not
 displace the file.
 
-**`SYSMON_ADDR` in `sysmon.env` is not the environment layer.** It is a systemd
-variable that the unit interpolates into `--addr`, so it arrives as a *flag* and
-outranks a `server.addr` set in the config file. The environment layer is spelt
-`SYSMON_SERVER_ADDR`: the prefix, then the config key with `.` replaced by `_`.
+**`SYSMON_ADDR` and `SYSMON_INTERVAL` in `sysmon.env` are not the environment
+layer.** They are systemd variables that the unit interpolates into `--addr` and
+`--interval`, so they arrive as *flags* and outrank `server.addr` and
+`server.interval_ms` in the config file. The unit has a default for both and
+always passes them, so under it those two keys are set in `sysmon.env`, not in
+`sysmon.yaml`. The environment layer is spelt `SYSMON_SERVER_ADDR`: the prefix,
+then the config key with `.` replaced by `_`.
 
 `deploy/sysmon.yaml.example` documents every key. `GET /api/config` returns the
 effective value of each setting **and which layer supplied it**, which is what
@@ -45,8 +48,9 @@ default threshold in force. A retired key is refused the same way, and the error
 names its replacement.
 
 **A zero or negative interval, timeout or batch size takes its default**, and
-the settings view then shows its source as `default`. A `server.interval_ms`
-from 1 to 499 is an error.
+the settings view then shows its source as `default`. An empty `server.addr`
+does the same. A `server.interval_ms` from 1 to 499 is an error. `--interval`
+at 0 or below is an error too.
 
 ### Every key
 
@@ -100,7 +104,7 @@ A reload swaps the settings under the running service instead.
 Those are the only two paths: no HTTP path changes the configuration. The one
 endpoint that changes anything at runtime is `POST /api/interval`, described
 [below](#the-rate-control-drives-the-poller-feeding-the-view): it retunes a
-transient refresh rate, writes no file, and is discarded by the next reload.
+transient refresh rate and writes no file.
 
 **Reloadable:** alert thresholds, `fleet.local_name`, fleet peers, fleet poll
 interval and timeout, `fleet.headroom_target`, `fleet.tls.require_tls`, the
@@ -124,10 +128,13 @@ actually running, with source `runtime` rather than the configured source, so
 the settings view and `GET /api/interval` never disagree about the live
 service. **A reload discards the override** and puts the configured interval
 back: reloading means "make the file true", and a rate picked in a browser is
-not something the file knows about.
+not something the file knows about. A peer refresh rate picked with
+`"scope":"fleet"` is different: it stays in force until the process restarts, a
+reload does not discard it, and `GET /api/config` keeps reporting the configured
+`fleet.poll_interval_ms`.
 
-A reload that fails to parse, or whose file cannot be read at all, leaves the
-running configuration untouched and logs `config: SIGHUP reload failed, keeping
+A reload whose file cannot be read, does not parse or holds a value that would
+stop a start leaves the running configuration untouched and logs `config: SIGHUP reload failed, keeping
 previous settings`, or `config: reload failed, keeping previous settings` when
 the file watcher triggered it. A reload that parses but is rejected by a
 running component is different: it is already live for everything that accepted
@@ -284,7 +291,7 @@ section absent, only the in-band IPMI fallback is tried.
 |---|---|---|
 | `bmc.redfish_url` | — | The BMC's `https` Redfish endpoint. It must not contain credentials. |
 | `bmc.username` | — | The Redfish account, required with `redfish_url`. |
-| `bmc.password_file` | — | The password file, required with `redfish_url`. It is read on every poll and refused if other users can read it. |
+| `bmc.password_file` | — | The password file, required with `redfish_url`. It is read on every poll, and refused if it is empty or its mode grants other users any access. |
 | `bmc.ca_file` | — | A PEM bundle that pins the BMC's CA. |
 | `bmc.insecure_skip_verify` | `false` | Turns certificate verification off. Explicit only. |
 | `bmc.timeout_ms` | `10000` | The timeout for one Redfish request. |
