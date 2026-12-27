@@ -78,7 +78,8 @@ DEVCONTAINER_DOCKERFILE := build/docker/devcontainer/Dockerfile
 # terminal: one log per test shape, one for FIPS mode and one for the
 # integration suite, plus the desktop session's own logs under desktop/. CI
 # uploads the directory when a job fails, so a failure's diagnostics can be
-# downloaded rather than scrolled for (#225). See docs/testing/ci-artifacts.md.
+# downloaded rather than scrolled for (#225). See
+# docs/testing/architecture.md#ci-artifacts.
 TEST_LOG_DIR ?= test-logs
 DESKTOP_LOG_DIR := $(TEST_LOG_DIR)/desktop
 
@@ -360,7 +361,7 @@ build-both: ## Compile the untagged and server shapes
 # coverage-<name> reports the union of those runs and fails below
 # COVERAGE_FLOOR; integration-test-<name> runs the integration suite in the
 # devcontainer and does the same for the package's integration coverage. See
-# docs/testing/coverage.md.
+# docs/testing/engineering.md#coverage.
 COVERAGE_FLOOR := 90
 GO_PACKAGE_DIRS := $(shell go list -f '{{.Dir}}' ./... | sed 's|^$(CURDIR)/||')
 BENCH_PACKAGE_DIRS := $(sort $(foreach d,$(GO_PACKAGE_DIRS),$(if $(shell grep -lsE '^func Benchmark' $(d)/*_test.go),$(d))))
@@ -415,7 +416,8 @@ check-package-targets: ## Check that every package has its make targets
 
 # check-ci-pipeline fails when CI stops holding the SPEC row ci-pipeline: vet,
 # lint, test and scan in every shipped shape, the PR and full tiers, a pinned
-# scanner, no host Docker socket. See docs/testing/ci-tiers.md.
+# scanner, no host Docker socket. See
+# docs/testing/architecture.md#ci-tiers.
 check-ci-pipeline: ## Check that CI covers every shape, tier and pin
 	@python3 scripts/check-ci-pipeline.py .
 
@@ -697,7 +699,7 @@ vet-shape-%: ## Run go vet in one shape
 # check-pins fails when any version reference disagrees with the pin it
 # repeats: a golang, node, debian or ubuntu image tag in a Dockerfile, compose
 # file or workflow, or an actions/setup-go or actions/setup-node step. Offline,
-# so it runs in lint. See docs/testing/toolchain.md.
+# so it runs in lint. See docs/testing/architecture.md#check-pins.
 check-pins: ## Check that every version reference agrees with its pin
 	go run ./cmd/checkpins $(PIN_ARGS)
 
@@ -843,7 +845,7 @@ deploy-binary: build-server ## Copy the server binary to HOST
 	@echo "    ssh $(HOST) '$(DEST)/sysmon-server serve --addr :8080'"
 	@echo ""
 	@echo "For a service that survives logout and reboot, use 'make deploy' instead"
-	@echo "(docs/deployment/), or write a unit by hand: docs/server/deployment.md"
+	@echo "(docs/deployment/), or write a unit by hand from deploy/go-sysmon.service."
 
 ## CI/CD
 
