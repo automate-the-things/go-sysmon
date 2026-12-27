@@ -1,6 +1,6 @@
 # Monitor — implementation contract
 
-> **Status: NORMATIVE** · Scope: `pkg/monitor` · Last verified: 2026-12-23
+> **Status: NORMATIVE** · Scope: `pkg/monitor` · Last verified: 2026-12-27
 > Conflicts with this document are defects. Fix them here first.
 
 Design, subscriber semantics and the thread-safety inventory are in
@@ -14,14 +14,14 @@ Design, subscriber semantics and the thread-safety inventory are in
 | `Snapshotter` | `Snapshot() (*types.Snapshot, error)` — the only thing the monitor needs from a collector |
 | `Decorator` | `Identify(*types.Snapshot)` sets node and build fields and must depend only on current configuration; `Evaluate(*types.Snapshot)` sets alerts, is called exactly once per snapshot in collection order, and may keep state |
 | `New(s Snapshotter, interval time.Duration) (*Monitor, error)` | `InvalidIntervalError` if `interval <= 0` |
-| `(*Monitor).Start() error` | Begins polling; `MonitorAlreadyRunningError` if running. Waits out a stop in progress. Clears the previous run's latest snapshot and advances the generation |
+| `(*Monitor).Start() error` | Begins polling; `MonitorAlreadyRunningError` if running. The first collection comes one interval later. Waits out a stop in progress. Clears the previous run's latest snapshot and advances the generation |
 | `(*Monitor).Stop() error` | Cancels the loop, waits for it to exit, then closes the `Done` of that run's subscribers; `MonitorNotRunningError` if not running. The last reading stays readable |
 | `(*Monitor).Running() bool`, `Interval() time.Duration`, `Generation() uint64` | `Interval` and `Generation` are atomic reads; `Running` takes the lifecycle mutex |
 | `(*Monitor).Snapshot() (*types.Snapshot, error)` | The latest published reading; `NoSnapshotYetError` while running with nothing collected, `MonitorNotRunningError` when stopped with nothing |
 | `(*Monitor).Consecutive() (prev, cur *types.Snapshot, err error)` | The latest reading and a baseline of the one before it, as a pair. The baseline holds only the timestamp, the boot time and the memory figures. Same errors as `Snapshot` |
 | `(*Monitor).Subscribe() *Subscriber` / `Unsubscribe(id uint64)` | `Subscriber{ID uint64, Ch chan *types.Snapshot (cap 4), Done chan struct{}}` |
 | `(*Monitor).SetInterval(d time.Duration) error` | `InvalidIntervalError` if `d <= 0`; takes effect on the loop's next iteration, last write wins |
-| `(*Monitor).SetDecorator(d Decorator) error` / `Decorator()` | One decorator per monitor. `nil` clears. The same value again is a no-op; a different one is `DecoratorInstalledError`. Installing re-decorates the published snapshot |
+| `(*Monitor).SetDecorator(d Decorator) error` / `Decorator()` | One decorator per monitor. `nil` clears. The same value again is a no-op; a different one is `DecoratorInstalledError`. Installing re-decorates the published snapshot and, while the monitor is running, broadcasts it if that changed it |
 | `(*Monitor).Restamp()` | No return value. Re-applies the decorator's `Identify` to the published snapshot and, while the monitor is running, broadcasts it before returning. A no-op when no snapshot is published, no decorator is installed, or nothing changed |
 
 Errors are typed values from `pkg/types`; none is built with `fmt.Errorf`.
@@ -50,8 +50,9 @@ the collector does.
 
 ## Configuration
 
-None of its own. The caller passes the interval; `sysmon serve` takes it from
-`server.interval_ms` and retunes it on reload.
+None of its own. The caller passes the interval. `sysmon serve` takes it from
+`--interval`, or else `server.interval_ms`, and sets it again on reload. The
+desktop app passes 1 s.
 
 ## Test strategy
 
