@@ -343,9 +343,10 @@ belongs, at any depth, refuses the frame, and the refusal names the path:
 outlasts the immediate retries is logged as an error that says the page and the
 server do not match.
 
-`sensors.psi` is the one required section allowed to be missing entirely — a kernel
-without pressure-stall information does not report it and the page guards for
-that — and it is not optional in halves: `psiRows` reads `some_avg10` off
+`sensors.psi` is the one required section allowed to be missing entirely. The
+server always sends it, with `available` false on a kernel without
+pressure-stall information, and the page guards for both. It is not optional in
+halves: `psiRows` reads `some_avg10` off
 whatever it is handed, so `cpu`, `memory` and `io` must all be there when
 `psi` is.
 
