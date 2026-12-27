@@ -153,6 +153,12 @@ before it uses the value:
 | `networks[].routes_available` | the gateway and default-route fields |
 | `networks[].wireless.frequency_available`, `bitrate_available` | the frequency and channel; the bitrates |
 | `sensors.psi.available` | true only when `cpu`, `memory` and `io` were all read; each has its own `available` |
+| `drive_slots.available` | `slots`; when it is false, `reason` says why |
+| `drive_slots.slots[].media_life_reported` | `media_life_left_percent` |
+| `virtualization.runtime.available` | the runtime's images, volumes and container counts |
+| `virtualization.capability.containers_observable`, `vms_observable` | `containers`; `vms` |
+| a fleet node's `cpu_available`, `swap_rate_available`, `containers_observable`, `power_reported`, `net_reported` | its CPU usage; swap rates; container figures; `power_w`; network rates |
+| a fleet node's `headroom.cpu_reported`, `memory_reported` | `cpu_cores_free_at_target`; `memory_bytes_free` |
 
 | Absent field | Meaning |
 |---|---|

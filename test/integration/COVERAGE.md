@@ -36,8 +36,8 @@ Every snapshot carries these readings, so every transport offers them.
 | raid-metrics | not covered | not covered | not covered | not covered |
 | drive-slot | not covered | not covered | not covered | not covered |
 | network-metrics | cli: `TestCLI_Network`, `TestCLI_Network_JSON`; collector: `TestNetwork_SoftwareTopologyIsClassified`, `TestNetwork_AddressesAndResolvers` | not covered | not covered | not covered |
-| accelerator-metrics | cli: `TestCLI_GPU`, `TestCLI_GPU_JSON`, `TestCLI_JSONReports` (the reports run; device detail is not asserted) | not covered | not covered | not covered |
-| sensor-metrics | not covered | not covered | not covered | not covered |
+| accelerator-metrics | cli: `TestCLI_GPU`, `TestCLI_GPU_JSON`, `TestCLI_JSONReports` (the reports run), `TestCLI_GPU_ContainsGPUDetails`, `TestCLI_GPU_JSON_Structure` (the GPU sections and fields are present; skipped on a host without a GPU; NPU detail is not asserted) | not covered | not covered | not covered |
+| sensor-metrics | not covered | prom: `TestScrape_DescribesTheNodeAndNothingElse` (`/metrics` declares the pressure stall series; its values, temperatures, fans, voltages and power are not asserted) | not covered | not covered |
 | virtualization | collector: `TestContainers_EveryRuntimesCgroupLayout`, `TestVMs_ALibvirtGuestIsDescribed`, `TestImages_ReportsTheEnginesInventory`, `TestDetect_InstalledStacksOnAHost`, `TestDetect_NothingInstalled` | collector: `TestServe_InventoryInTheSnapshot`, `TestServe_ListsARunningContainer` | not covered | not covered |
 
 Stand-in peers in the `fleet` and `prom` suites carry RAID, drive, sensor and
@@ -53,9 +53,9 @@ collection of the reading, so they are not counted here.
 | tls | server: `TestTLS_UnusableFilesStopTheServiceAtStartup` | server: `TestTLS_ServesHTTPSWithTheOperatorsCertificate` | server: `TestEmbed_TLSPerHandshake`, `TestEmbed_ACallersBaseTLSConfigAndHeaders` | n/a: the window talks to the Go process over Wails, not HTTP |
 | http-api | cli: `TestCLI_Serve_StartsAndStops`; config: `TestServe_AddressInUseIsAnError` | server: `TestAPI_SummaryAndHistorySnapshotAreWhatAPeerPolls`, `TestAPI_UnknownPathsAndMethods`, `TestHeaders_EveryResponseCarriesTheSecurityHeaders`, `TestProxy_ServesThroughAReverseProxy`, `TestLifecycle_BeforeTheFirstCollection` | server: `TestEmbed_PlainServerMountedOnTheApplicationsRouter`, `TestEmbed_ABareServerSaysWhatItDoesNotHave` | n/a: the window uses bound methods, not HTTP |
 | configuration | config: `TestServe_RefusesAConfigItCannotUse`, `TestServe_RefusesABadEnvironmentOverride` | config: `TestSettingsView_NamesTheLayerBehindEverySetting`, `TestSettingsView_WithholdsTopology`, `TestSIGHUP_AppliesTheFileAndNamesWhatNeedsARestart`, `TestWatch_ReloadsAnEditedFile` | library: `TestConfigLoad_FlagOutranksEnvironmentOutranksFile`, `TestConfigReload_BootOnlySettingsAreDeferredNotApplied`, `TestConfigView_WithholdsWhatAnUnauthenticatedReaderMustNotLearn` | n/a: the binding has no settings method |
-| alerts | server: `TestAlerts_AThresholdThatCannotBeUsedStopsTheService` | server: `TestAlerts_TheRealHostRaisesAndClearsThem`; prom: `TestCadence_UnchartableHistoryIsRaisedAndRefused` | not covered | n/a: only `sysmon serve` evaluates alerts |
+| alerts | server: `TestAlerts_AThresholdThatCannotBeUsedStopsTheService` | server: `TestAlerts_TheRealHostRaisesAndClearsThem`; prom: `TestCadence_UnchartableHistoryIsRaisedAndRefused` | not covered | n/a: only the HTTP server evaluates alerts |
 | fleet | fleet: `TestFlat_BadPeerTLSStopsTheServiceAtStartup` | fleet: `TestFleetTree_ThreeLevelsOfRealProcesses`, `TestFlat_QueriesPagesAndTheRollup`, `TestFlat_ClientCertificateIsRequired`, `TestFlat_EveryPeerFailureIsNamedWithoutItsAddress`, `TestReload_PeersAreAddedRemovedAndRepointedOnSIGHUP` | not covered | n/a: the binding has no fleet method |
-| prometheus-metrics | n/a: no command prints metrics or history | prom: `TestScrape_DescribesTheNodeAndNothingElse`, `TestRemoteWrite_PushesTheNodesOwnSamples`, `TestHistory_ReadsBackWhatWasWritten`, `TestAggregator_WritesItsPeersHistory` | library: `TestMetricsWrite_ZFSARCGauges` (the ZFS ARC gauges only) | n/a: the binding has no metrics or history method |
+| prometheus-metrics | n/a: no command prints metrics or history | prom: `TestScrape_DescribesTheNodeAndNothingElse`, `TestRemoteWrite_PushesTheNodesOwnSamples`, `TestHistory_ReadsBackWhatWasWritten`, `TestAggregator_WritesItsPeersHistory` | library: `TestMetricsWrite_ZFSARCGauges` (the ZFS ARC, kernel available and memory breakdown gauges only) | n/a: the binding has no metrics or history method |
 
 ## Clients and interfaces
 
@@ -85,7 +85,7 @@ offers them, so all four columns are n/a for that reason.
 
 | Feature | CLI | HTTP API | Library | Desktop binding | Tests outside the transports |
 |---|---|---|---|---|---|
-| ci-pipeline | n/a | n/a | n/a | n/a | tools: `TestBuildtags_ThisRepositoryUsesOnlyShippedTags`, `TestCheckpins_ThisRepositoryAgreesWithItsPins`, `TestChecklatest_ALaggingPinFailsWithItsVerdict`; `make integration-test-ci-pipeline` |
+| ci-pipeline | n/a | n/a | n/a | n/a | tools: `TestBuildtags_ThisRepositoryUsesOnlyShippedTags`, `TestCheckpins_ThisRepositoryAgreesWithItsPins`, `TestChecklatest_ALaggingPinFailsWithItsVerdict`; `make integration-test-ci-pipeline`; `make integration-test-lockfile-registry` |
 | release-pipeline | n/a | n/a | n/a | n/a | not covered |
 | project-docs | n/a | n/a | n/a | n/a | projectdocs: `TestSpecFeaturesAreWellFormed`, `TestEveryFeatureHasAFolder`, `TestRoadmapAgreesWithSpec`, `TestDocumentsLinkEachOther` |
 | docs-match-main | n/a | n/a | n/a | n/a | not covered; review checks that the text matches main |
