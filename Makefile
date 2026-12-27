@@ -177,21 +177,36 @@ DESKTOP_IMAGE := go-sysmon-desktop-test
 ADDR ?= :8081
 INTERVAL ?= 1000
 
-.PHONY: all deps build build-desktop build-server build-frontend dev serve audit audit-report check-bundle-current frontend-deps test \
-        coverage check-package-targets check-coverage-exceptions integration-test \
+.PHONY: all help deps build build-desktop build-server build-frontend dev serve audit audit-report check-bundle-current frontend-deps test \
+        coverage coverage-report check-package-targets check-coverage-exceptions integration-test \
         test-e2e lint lint-workflows fmt fmt-check vet clean docker-build deploy deploy-binary \
-        ci ci-fast vulncheck gosec audit check-signed check-conflicts check-cgo-clean release-build release-build-desktop changelog-assemble check-changelog clean-dist \
+        ci ci-fast vulncheck vuln gosec audit check-signed check-conflicts check-cgo-clean release-build release-build-desktop changelog-assemble check-changelog clean-dist \
         build-both generate check-generated check-ts check-nolint \
         check-build-tags check-release-builder check-devcontainer-base check-cpu-baseline test-fips check-pins check-latest check-runtime-uncached \
         tools tool-golangci-lint tool-actionlint tool-gosec tool-govulncheck tool-cyclonedx-gomod sbom test-sbom \
         install-extension-cinnamon uninstall-extension-cinnamon scan-image scan-image-sarif \
         test-extensions test-extensions-desktop desktop-docker-build \
 
-all: build test lint
+all: build test lint ## Build, test and lint; what make runs with no target
+
+# help lists each target here with the "##" text on its rule line.
+help: ## List the make targets
+	@awk '{ line = line $$0 } \
+	     /\\$$/ { sub(/\\$$/, "", line); next } \
+	     line ~ /^[a-z][a-zA-Z0-9_%-]*:/ { \
+	       name = text = line; sub(/:.*/, "", name); \
+	       if (!sub(/^.* ## /, "", text)) text = "(no description)"; \
+	       sub(/ ## .*/, "", line); \
+	       if (line !~ /=/) printf "%-36s %s\n", name, text } \
+	     { line = "" }' $(firstword $(MAKEFILE_LIST))
+	@echo ""
+	@echo "Each package also has test-<name>, coverage-<name> and integration-test-<name>,"
+	@echo "and bench-<name> when it has a benchmark. For a target ending in %, put a build"
+	@echo "shape in place of the %."
 
 ## Dependencies
 
-deps:
+deps: ## Install the GTK and WebKit packages the desktop build links against
 	@echo "Installing system dependencies for Wails v2 desktop build..."
 	@if command -v apt-get >/dev/null 2>&1; then \
 		sudo apt-get install -y \
@@ -223,9 +238,9 @@ deps:
 
 # build produces everything needed to run the solution: the web UI bundle that
 # both binaries embed, the desktop binary, and the headless server binary.
-build: build-frontend build-desktop build-server
+build: build-frontend build-desktop build-server ## Build the dashboard bundle, the desktop app and the server
 
-build-desktop: build-frontend
+build-desktop: build-frontend ## Build the desktop app, bin/sysmon
 	CGO_ENABLED=1 go build -tags "$(DESKTOP_TAGS)" -ldflags "$(LDFLAGS)" -o bin/sysmon ./cmd/sysmon
 
 # build-server depends on build-frontend because cmd/sysmon embeds
@@ -234,7 +249,7 @@ build-desktop: build-frontend
 # CGO is required: pkg/collector imports NVIDIA go-nvml, which does not build
 # with CGO_ENABLED=0. The result is dynamically linked and needs a matching
 # glibc on the target host. No desktop tag, so no Wails runtime is pulled in.
-build-server: build-frontend
+build-server: build-frontend ## Build the headless server, bin/sysmon-server
 	CGO_ENABLED=1 go build -tags "$(SERVER_TAGS)" -ldflags "$(LDFLAGS)" -o bin/sysmon-server ./cmd/sysmon
 
 # svelte-check runs before the bundle: it is what catches a call site left
@@ -256,7 +271,7 @@ build-server: build-frontend
 # because npm ci deletes and recreates node_modules either build could observe a
 # half-replaced dependency tree. One install target, keyed to the lockfile, is
 # also what makes a local build match the hosted one.
-build-frontend: check-generated $(FRONTEND_STAMP)
+build-frontend: check-generated $(FRONTEND_STAMP) ## Type-check and build the dashboard bundle
 	cd $(FRONTEND_DIR) && npm run check && npm run build
 
 # generate rewrites the dashboard's wire types and runtime schema from
@@ -264,7 +279,7 @@ build-frontend: check-generated $(FRONTEND_STAMP)
 #
 # It is Go only -- no npm, no node -- so it runs in the same builds that must
 # work without a JavaScript toolchain at all.
-generate:
+generate: ## Regenerate the dashboard's TypeScript from pkg/types/types.go
 	go run ./cmd/tsgen
 
 # check-generated fails when the committed TypeScript does not match what the
@@ -284,7 +299,7 @@ generate:
 # comparison and then ran the echo, whose zero status became the recipe's --
 # so the gate announced "current" without having compared anything, and
 # build-frontend depends on it.
-check-generated:
+check-generated: ## Check that the generated TypeScript is current
 	@tmp=$$(mktemp -d) && trap 'rm -rf "$$tmp"' EXIT && \
 	go run ./cmd/tsgen -out "$$tmp" && \
 	for f in types.generated.ts schema.generated.ts; do \
@@ -296,7 +311,7 @@ check-generated:
 	done && \
 	echo "Generated TypeScript is current."
 
-dev:
+dev: ## Run the desktop app in Wails development mode
 	cd cmd/sysmon && wails dev
 
 ## Test targets
@@ -305,11 +320,11 @@ dev:
 # two real data races shipped undetected while this target ran without it.
 # Every shape, because a build tag that is only ever compiled one way is not
 # tested (#100, #204): see BUILD_SHAPES at the top of this file.
-test: $(addprefix test-shape-,$(TEST_SHAPES))
+test: $(addprefix test-shape-,$(TEST_SHAPES)) ## Run the unit tests with -race in every test shape
 
 # The desktop shapes link GTK and WebKit, so they need the packages `make deps`
 # installs; so do their vet and lint below.
-test-shape-%:
+test-shape-%: ## Run the unit tests in one shape
 	@mkdir -p $(TEST_LOG_DIR)
 	go test -tags "$(SHAPE_$*)" $(PKG_ALL) -race -count=1 2>&1 | tee $(TEST_LOG_DIR)/unit-$*.log
 
@@ -319,7 +334,7 @@ test-shape-%:
 # so if anything in it reaches a non-approved primitive, this is where it shows
 # (#100).
 FIPS_ENV := GOFIPS140=latest GODEBUG=fips140=on
-test-fips:
+test-fips: ## Run the unit tests in FIPS 140-3 mode
 	@mkdir -p $(TEST_LOG_DIR)
 	$(FIPS_ENV) go build $(PKG_ALL)
 	$(FIPS_ENV) go build -tags prometheus $(PKG_ALL)
@@ -328,7 +343,7 @@ test-fips:
 
 # build-both compiles the two shapes without running anything, which is the
 # cheap half of the same guarantee.
-build-both:
+build-both: ## Compile the untagged and server shapes
 	CGO_ENABLED=1 go build ./...
 	CGO_ENABLED=1 go build -tags "$(SERVER_TAGS)" ./...
 
@@ -383,25 +398,29 @@ endef
 $(foreach d,$(GO_PACKAGE_DIRS),$(eval $(call PACKAGE_TARGETS,$(d))))
 $(foreach d,$(BENCH_PACKAGE_DIRS),$(eval $(call BENCH_TARGET,$(d))))
 
-# coverage holds every package to COVERAGE_FLOOR in one run, the gate CI runs.
-coverage: $(addprefix coverage-,$(PACKAGE_NAMES))
+# coverage holds every package to COVERAGE_FLOOR in one run. CI does not run it.
+coverage: $(addprefix coverage-,$(PACKAGE_NAMES)) ## Measure every package's unit coverage and fail below the floor
+
+# coverage-report prints every package's unit coverage and applies no floor.
+coverage-report: ## Print every package's unit coverage, with no floor
+	@$(MAKE) --no-print-directory --keep-going COVERAGE_FLOOR=0 coverage
 
 # check-coverage-exceptions fails when build/coverage-exceptions holds an entry
 # that is malformed, unapproved, of an unknown category, or names a path that
 # no longer exists.
-check-coverage-exceptions:
+check-coverage-exceptions: ## Check the entries of build/coverage-exceptions
 	@$(PKGTEST) check-exceptions
 
 # check-package-targets fails when a package has no test-, coverage- or
 # integration-test- target, or has a benchmark and no bench- target, or when
 # two package directories map to one target name.
-check-package-targets:
+check-package-targets: ## Check that every package has its make targets
 	@./scripts/check-package-targets.sh
 
 # check-ci-pipeline fails when CI stops holding the SPEC row ci-pipeline: vet,
 # lint, test and scan in every shipped shape, the PR and full tiers, a pinned
 # scanner, no host Docker socket. See docs/testing/ci-tiers.md.
-check-ci-pipeline:
+check-ci-pipeline: ## Check that CI covers every shape, tier and pin
 	@python3 scripts/check-ci-pipeline.py .
 
 # integration-test-ci-pipeline proves the row: the checker's own tests (each
@@ -409,20 +428,20 @@ check-ci-pipeline:
 # repository. It reads .github/, which the devcontainer's context leaves out,
 # so it runs on the host and needs no Docker.
 .PHONY: check-ci-pipeline integration-test-ci-pipeline
-integration-test-ci-pipeline:
+integration-test-ci-pipeline: ## Test the CI pipeline checker
 	python3 -I -B scripts/check-ci-pipeline-test.py
 
 # check-lockfile-registry fails, naming each package path, when a `resolved`
 # value in the frontend lockfile does not start with https://registry.npmjs.org/.
 # A lockfile written against a private registry installs only where that
 # registry is reachable, and CI cannot reach it (#125, #126).
-check-lockfile-registry:
+check-lockfile-registry: ## Check that the frontend lockfile uses the public npm registry
 	@python3 -I -B scripts/check-lockfile-registry.py $(FRONTEND_DIR)/package-lock.json
 
 # integration-test-lockfile-registry proves the rule on fixtures: a good
 # lockfile passes, another host and plain http each fail naming the package.
 .PHONY: check-lockfile-registry integration-test-lockfile-registry
-integration-test-lockfile-registry:
+integration-test-lockfile-registry: ## Test the lockfile registry checker
 	python3 -I -B scripts/check-lockfile-registry-test.py
 
 ## E2E tests
@@ -431,7 +450,7 @@ integration-test-lockfile-registry:
 # is deliberately run without --with-deps: that flag apt-installs system
 # packages, which a test target must never do to a developer's machine. Install
 # the OS libraries once by hand if the browser fails to launch.
-test-e2e: build-server build-frontend
+test-e2e: build-server build-frontend ## Run the browser tests against the real server
 	cd $(FRONTEND_DIR) && npx playwright install chromium && npx playwright test
 
 ## Desktop extension tests
@@ -441,7 +460,7 @@ test-e2e: build-server build-frontend
 # Both run in-process under Node, need no display, and are part of `make ci`.
 # It also runs the tier 3 runner script against stand-in desktop tools, to prove
 # its session gate fails closed.
-test-extensions:
+test-extensions: ## Run the desktop extension tests that need no display
 	node --test 'extensions/tests/*.test.js'
 
 # test-extensions-desktop is tier 3: a real Cinnamon session on headless Xorg, driven
@@ -458,7 +477,7 @@ test-extensions:
 # are copied into DESKTOP_LOG_DIR whether the run passed or not, and then it is
 # removed. It is addressed by the ID docker create prints, never by a name --
 # CI jobs share one Docker daemon, and a fixed name would collide.
-test-extensions-desktop: desktop-docker-build
+test-extensions-desktop: desktop-docker-build ## Run the desktop extension in a real Cinnamon session; needs Docker
 	@rm -rf $(DESKTOP_LOG_DIR) && mkdir -p $(DESKTOP_LOG_DIR)
 	cid=$$(docker create --shm-size=256m --mount type=tmpfs,destination=/sys/class/drm $(DESKTOP_IMAGE)) || exit; \
 	docker start --attach $$cid 2>&1 | tee $(DESKTOP_LOG_DIR)/run.log; status=$$?; \
@@ -466,7 +485,7 @@ test-extensions-desktop: desktop-docker-build
 	docker rm $$cid >/dev/null || status=1; \
 	exit $$status
 
-desktop-docker-build:
+desktop-docker-build: ## Build the image test-extensions-desktop runs in
 	docker build -t $(DESKTOP_IMAGE) -f test/desktop/Dockerfile .
 
 ## Integration tests
@@ -478,7 +497,7 @@ desktop-docker-build:
 # integration coverage (scripts/pkgtest.sh integration), and fails when any
 # package is below COVERAGE_FLOOR -- leaving out only what the approved
 # build/coverage-exceptions names, whose figures are still reported (#167).
-integration-test: docker-build
+integration-test: docker-build ## Run the integration suites in the devcontainer; needs Docker
 	@mkdir -p $(TEST_LOG_DIR)
 	docker run --rm --privileged $(DOCKER_IMAGE) $(PKGTEST) integration $(COVERAGE_FLOOR) 2>&1 | tee $(TEST_LOG_DIR)/integration.log
 
@@ -487,27 +506,27 @@ integration-test: docker-build
 # the working tree on the host, since the devcontainer's .dockerignore drops
 # docs/ (inside it the suite skips).
 .PHONY: integration-test-project-docs
-integration-test-project-docs:
+integration-test-project-docs: ## Check the SPEC, the roadmap and the feature docs
 	@mkdir -p $(TEST_LOG_DIR)
 	go test -tags integration -count=1 ./test/integration/projectdocs/ 2>&1 | tee $(TEST_LOG_DIR)/integration-project-docs.log
 
-docker-build:
+docker-build: ## Build the devcontainer image
 	docker build -t $(DOCKER_IMAGE) -f $(DEVCONTAINER_DOCKERFILE) .
 
 # serve runs the web UI locally. Override the listen address and poll rate with
 # e.g. `make serve ADDR=:9090 INTERVAL=500`.
-serve: build-server
+serve: build-server ## Build the server and run it on ADDR
 	bin/sysmon-server serve --addr $(ADDR) --interval $(INTERVAL)
 
 
 ## Desktop extensions
 
-install-extension-cinnamon:
+install-extension-cinnamon: ## Install the Cinnamon applet for this user
 	mkdir -p $(APPLET_DEST)
 	cp -r $(APPLET_SRC)/* $(APPLET_DEST)/
 	cp $(EXTENSION_SHARED)/*.js $(APPLET_DEST)/
 
-uninstall-extension-cinnamon:
+uninstall-extension-cinnamon: ## Remove the Cinnamon applet
 	rm -rf $(APPLET_DEST)
 
 ## Lint
@@ -517,13 +536,13 @@ uninstall-extension-cinnamon:
 # installs it. check-generated keeps the dashboard's TypeScript in step with
 # pkg/types.
 lint: fmt-check vet lint-workflows check-conflicts check-cgo-clean check-generated check-build-tags check-release-builder check-devcontainer-base check-pins check-runtime-uncached check-nolint check-package-targets check-coverage-exceptions check-ts check-ci-pipeline check-lockfile-registry \
-	$(addprefix lint-shape-,$(ALL_SHAPES))
+	$(addprefix lint-shape-,$(ALL_SHAPES)) ## Run formatting, vet, golangci-lint and the repository's own checks
 
 # golangci-lint in one shape. Its unused check is what finds code that only one
 # shape compiles and no shape calls. Every shape runs the same .golangci.yml, so
 # errcheck's full test-code coverage (#196) reaches every tagged test file --
 # the integration shape is what lints test/integration at all.
-lint-shape-%:
+lint-shape-%: ## Run golangci-lint in one shape
 	@$(TOOL) check "$(GOLANGCI_LINT)" $(GOLANGCI_LINT_PKG) $(GOLANGCI_LINT_VERSION)
 	$(GOLANGCI_LINT) run --build-tags "$(SHAPE_$*)" $(PKG_ALL)
 
@@ -532,7 +551,7 @@ lint-shape-%:
 # (errcheck since #196/#207, the error-naming and typed-error rules since
 # #194), and a directive is the one way around it the linter cannot report.
 # See the script for what counts.
-check-nolint:
+check-nolint: ## Check that no nolint directive silences a guard linter
 	@./scripts/check-nolint.sh
 
 # check-ts type-checks the frontend TypeScript that svelte-check does not
@@ -546,28 +565,28 @@ check-nolint:
 # This is what makes `lint` need node. The committed bundle exists so that
 # BUILDING the Go binary never does, and that still holds; type-checking
 # cannot happen without the TypeScript compiler the files are written for.
-check-ts: $(FRONTEND_STAMP)
+check-ts: $(FRONTEND_STAMP) ## Type-check the browser tests and the frontend build configuration
 	cd $(FRONTEND_DIR) && npm run check:tests && npm run check:node
 
 # tools installs every pinned analysis tool that is missing or at the wrong
 # version, and leaves a matching one alone. The per-tool targets let a CI job
 # fetch only what it runs. cyclonedx-gomod is left out: only `make sbom` runs
 # it, and `make tool-cyclonedx-gomod` installs it.
-tools: tool-golangci-lint tool-actionlint tool-gosec tool-govulncheck
+tools: tool-golangci-lint tool-actionlint tool-gosec tool-govulncheck ## Install the pinned analysis tools
 
-tool-golangci-lint:
+tool-golangci-lint: ## Install the pinned golangci-lint
 	@$(TOOL) ensure "$(GOLANGCI_LINT)" $(GOLANGCI_LINT_PKG) $(GOLANGCI_LINT_VERSION) "$(GOBIN_DIR)" "$(origin GOLANGCI_LINT)"
 
-tool-actionlint:
+tool-actionlint: ## Install the pinned actionlint
 	@$(TOOL) ensure "$(ACTIONLINT)" $(ACTIONLINT_PKG) $(ACTIONLINT_VERSION) "$(GOBIN_DIR)" "$(origin ACTIONLINT)"
 
-tool-gosec:
+tool-gosec: ## Install the pinned gosec
 	@$(TOOL) ensure "$(GOSEC)" $(GOSEC_PKG) $(GOSEC_VERSION) "$(GOBIN_DIR)" "$(origin GOSEC)"
 
-tool-govulncheck:
+tool-govulncheck: ## Install the pinned govulncheck
 	@$(TOOL) ensure "$(GOVULNCHECK)" $(GOVULNCHECK_PKG) $(GOVULNCHECK_VERSION) "$(GOBIN_DIR)" "$(origin GOVULNCHECK)"
 
-tool-cyclonedx-gomod:
+tool-cyclonedx-gomod: ## Install the pinned cyclonedx-gomod
 	@$(TOOL) ensure "$(CYCLONEDX_GOMOD)" $(CYCLONEDX_GOMOD_PKG) $(CYCLONEDX_GOMOD_VERSION) "$(GOBIN_DIR)" "$(origin CYCLONEDX_GOMOD)"
 
 # check-signed fails when a commit on this branch carries no signature.
@@ -576,7 +595,7 @@ tool-cyclonedx-gomod:
 # scan, so locally it would print SKIPPED on every run -- and a line that is
 # always skipped teaches people to read past it, which is how the next real
 # skip goes unnoticed. CI passes the PR base and it does real work there.
-check-signed:
+check-signed: ## Check that every commit on the branch is signed
 	@SIGNED_SCAN_BASE="$(SIGNED_SCAN_BASE)" ./scripts/check-signed-commits.sh
 
 # check-conflicts fails when a git conflict marker has been committed.
@@ -588,7 +607,7 @@ check-signed:
 # Set CONFLICT_SCAN_BASE to also scan each commit ahead of that base. Without
 # it only the working tree is scanned, and the script says so rather than
 # reporting a pass it did not earn.
-check-conflicts:
+check-conflicts: ## Check for committed conflict markers
 	@CONFLICT_SCAN_BASE="$(CONFLICT_SCAN_BASE)" ./scripts/check-conflict-markers.sh
 
 # check-cgo-clean asserts the default build needs no cgo, which is what lets a
@@ -599,7 +618,7 @@ check-conflicts:
 # anywhere in the import graph takes it away, and the failure appears in their
 # build rather than in ours. `go vet` is included because it compiles the test
 # binary too, which is how an nvml import in a _test.go file would slip through.
-check-cgo-clean:
+check-cgo-clean: ## Check that the default build needs no cgo
 	CGO_ENABLED=0 go build ./...
 	CGO_ENABLED=0 go vet ./...
 
@@ -634,9 +653,9 @@ $(FRONTEND_STAMP): $(FRONTEND_DIR)/package-lock.json $(FRONTEND_DIR)/package.jso
 	cd $(FRONTEND_DIR) && npm ci
 	@touch $@
 
-frontend-deps: $(FRONTEND_STAMP)
+frontend-deps: $(FRONTEND_STAMP) ## Install the frontend's npm packages
 
-check-bundle-current: frontend-deps
+check-bundle-current: frontend-deps ## Check that the committed dashboard bundle matches its source
 	@./scripts/check-bundle-current.sh
 
 # lint-workflows validates the GitHub Actions files with the same expression
@@ -649,7 +668,7 @@ check-bundle-current: frontend-deps
 # ship both, so a missing shellcheck locally means `make lint` is quietly
 # weaker than the same target in CI -- which is exactly how an SC2046 reached
 # main. The warning below makes that visible instead of silent.
-lint-workflows:
+lint-workflows: ## Run actionlint over the GitHub Actions workflows
 	@command -v shellcheck >/dev/null 2>&1 || \
 		echo "warning: shellcheck not installed; actionlint will skip run-block checks (CI runs them)"
 	@command -v pyflakes >/dev/null 2>&1 || command -v pyflakes3 >/dev/null 2>&1 || \
@@ -658,7 +677,7 @@ lint-workflows:
 	$(ACTIONLINT) .github/workflows/*.yml
 
 # fmt-check fails when any tracked Go file is not gofmt-clean, listing offenders.
-fmt-check:
+fmt-check: ## Check that the Go files are gofmt-clean
 	@unformatted=$$(gofmt -l cmd internal pkg test); \
 	if [ -n "$$unformatted" ]; then \
 		echo "The following files are not gofmt-clean:"; \
@@ -668,7 +687,7 @@ fmt-check:
 	fi
 	@echo "gofmt: clean"
 
-fmt:
+fmt: ## Format the Go files
 	gofmt -w cmd internal pkg test
 
 # vet runs in every shape, test files included. The nomegaraid shape is here
@@ -678,16 +697,16 @@ fmt:
 # unverifiable and silently stopped compiling: two symbols that untagged files
 # use lived only in the tagged ones. Selecting a file is not the same as
 # building it, and this is what checks the difference.
-vet: $(addprefix vet-shape-,$(ALL_SHAPES))
+vet: $(addprefix vet-shape-,$(ALL_SHAPES)) ## Run go vet in every shape
 
-vet-shape-%:
+vet-shape-%: ## Run go vet in one shape
 	go vet -tags "$(SHAPE_$*)" $(PKG_ALL)
 
 # check-pins fails when any version reference disagrees with the pin it
 # repeats: a golang, node, debian or ubuntu image tag in a Dockerfile, compose
 # file or workflow, or an actions/setup-go or actions/setup-node step. Offline,
 # so it runs in lint. See docs/testing/toolchain.md.
-check-pins:
+check-pins: ## Check that every version reference agrees with its pin
 	go run ./cmd/checkpins $(PIN_ARGS)
 
 # check-latest fails when any pin is not at its latest stable release: Go,
@@ -699,13 +718,13 @@ check-pins:
 # be checked, which is never read as current.
 CHECK_LATEST_ARGS = $(PIN_ARGS) $(foreach t,$(PINNED_TOOLS),-tool $(call tool_name,$(t))=$($(t)_MOD)@$($(t)_VERSION))
 tool_name = $(notdir $($(1)_PKG))
-check-latest:
+check-latest: ## Check that every pin is at its latest release; needs the network
 	go run ./cmd/checklatest $(CHECK_LATEST_ARGS) $(CHECK_LATEST_FLAGS)
 
 # check-build-tags fails when a build constraint names a tag no shape sets --
 # a file no gate compiles -- or when the Dockerfile builds the image with tags
 # other than IMAGE_TAGS, the shape that stands for it here.
-check-build-tags:
+check-build-tags: ## Check that every build tag belongs to a shape
 	go run ./cmd/buildtags -shapes "$(foreach s,$(ALL_SHAPES),$(SHAPE_$(s)))"
 	@grep -qE '^RUN go build .*-tags $(IMAGE_TAGS) ' Dockerfile || { \
 		echo "Dockerfile does not build with -tags $(IMAGE_TAGS) (IMAGE_TAGS): update one to match the other."; \
@@ -718,7 +737,7 @@ BUILDER_IMAGE = awk 'toupper($$1) == "FROM" && $$NF == "builder" { print $$2 }' 
 # check-release-builder fails unless every job container in release.yml is the
 # Dockerfile's builder image, digest included, and there is at least one. The
 # release binaries and the container image then come from one toolchain.
-check-release-builder:
+check-release-builder: ## Check that release.yml uses the Dockerfile's builder image
 	@builder=$$($(BUILDER_IMAGE)); \
 	test -n "$$builder" || { echo "Dockerfile has no builder stage (FROM <image> AS builder)."; exit 1; }; \
 	awk -v want="$$builder" '$$1 == "container:" { n++; if ($$2 != want) bad = 1 } END { exit n && !bad ? 0 : 1 }' .github/workflows/release.yml || { \
@@ -729,7 +748,7 @@ check-release-builder:
 # check-devcontainer-base fails unless the devcontainer is built from the
 # Dockerfile's builder image, digest included. A digest left behind when the
 # tag moves would otherwise keep building the old toolchain.
-check-devcontainer-base:
+check-devcontainer-base: ## Check that the devcontainer uses the Dockerfile's builder image
 	@builder=$$($(BUILDER_IMAGE)); \
 	test -n "$$builder" || { echo "Dockerfile has no builder stage (FROM <image> AS builder)."; exit 1; }; \
 	base=$$(awk 'toupper($$1) == "FROM" { print $$2; exit }' $(DEVCONTAINER_DOCKERFILE)); \
@@ -742,7 +761,7 @@ check-devcontainer-base:
 # runtime and every workflow step that builds the image passes
 # no-cache-filters: runtime. That stage upgrades Debian's packages, and a
 # layer reused from the build cache would not hold the fixes published since.
-check-runtime-uncached:
+check-runtime-uncached: ## Check that image builds never cache the runtime stage
 	@awk 'toupper($$1) == "FROM" { last = $$NF } END { exit last == "runtime" ? 0 : 1 }' Dockerfile || { \
 		echo "The Dockerfile's final stage is not named runtime (FROM <image> AS runtime)."; exit 1; }
 	@awk '/uses: docker\/build-push-action@/ { builds++ } /^ +no-cache-filters: runtime$$/ { fresh++ } END { exit builds && builds == fresh ? 0 : 1 }' .github/workflows/*.yml || { \
@@ -751,10 +770,10 @@ check-runtime-uncached:
 
 ## Clean
 
-clean-dist:
+clean-dist: ## Remove the release artifacts
 	rm -rf $(RELEASE_DIR)
 
-clean: clean-dist
+clean: clean-dist ## Remove build output, test logs and node_modules
 	go clean ./...
 	rm -rf bin/ /tmp/coverage-*.out $(TEST_LOG_DIR) $(SBOM_DIR)
 	rm -rf $(FRONTEND_DIR)/dist $(FRONTEND_DIR)/node_modules
@@ -794,7 +813,7 @@ BIN_DIR ?= /usr/local/bin
 SVC_USER ?= sysmon
 SUDO ?= sudo
 
-deploy: build-server
+deploy: build-server ## Install the server on HOST as a systemd service
 	@HOST='$(HOST)' \
 	 SSH_USER='$(USER)' \
 	 CONF_DIR='$(CONF_DIR)' \
@@ -818,7 +837,7 @@ deploy: build-server
 # host's. The target is checked before anything is copied.
 DEST ?= /usr/local/bin
 
-deploy-binary: build-server
+deploy-binary: build-server ## Copy the server binary to HOST
 	@test -n "$(HOST)" || { echo "HOST is required, e.g. make deploy-binary HOST=host.example.com"; exit 1; }
 	@echo "==> checking $(HOST)"
 	@ssh $(SSH_OPTS) $(HOST) 'test "$$(uname -m)" = x86_64 || { echo "target is not x86_64"; exit 1; }; echo "    arch  $$(uname -m)"; echo "    glibc $$(ldd --version | head -1)"'
@@ -858,15 +877,18 @@ GOSEC_ARGS ?= -exclude-dir=cmd/sysmon/frontend -exclude=$(GOSEC_EXCLUDE) -severi
 # gosec and govulncheck run in every shape, like vet: a finding in code only the
 # desktop or server build compiles -- Wails, the tray, NVML, remote write -- is a
 # finding in a binary we ship, and an untagged scan never reads that code.
-gosec: $(addprefix gosec-shape-,$(ALL_SHAPES))
+gosec: $(addprefix gosec-shape-,$(ALL_SHAPES)) ## Run gosec in every shape
 
-gosec-shape-%:
+gosec-shape-%: ## Run gosec in one shape
 	@$(TOOL) check "$(GOSEC)" $(GOSEC_PKG) $(GOSEC_VERSION)
 	$(GOSEC) -concurrency 4 -tags "$(SHAPE_$*)" $(GOSEC_ARGS) ./...
 
-vulncheck: $(addprefix vulncheck-shape-,$(BUILD_SHAPES))
+vulncheck: $(addprefix vulncheck-shape-,$(BUILD_SHAPES)) ## Run govulncheck in every shipped shape
 
-vulncheck-shape-%:
+# vuln is a second name for vulncheck.
+vuln: vulncheck ## Same as vulncheck
+
+vulncheck-shape-%: ## Run govulncheck in one shape
 	@$(TOOL) check "$(GOVULNCHECK)" $(GOVULNCHECK_PKG) $(GOVULNCHECK_VERSION)
 	$(GOVULNCHECK) -tags "$(SHAPE_$*)" ./...
 
@@ -882,7 +904,7 @@ AUDIT_LEVEL ?= low
 # through this target's status -- CI needs the distinction and reads the file.
 AUDIT_STATUS_FILE ?=
 
-audit:
+audit: ## Check the frontend dependencies for known vulnerabilities
 	@tmp=$$(mktemp -d); \
 	( cd $(FRONTEND_DIR) && npm audit --no-offline --audit-level=$(AUDIT_LEVEL) --json >$$tmp/audit.json 2>$$tmp/audit.err ) || true; \
 	rc=0; AUDIT_STATUS_FILE="$(AUDIT_STATUS_FILE)" python3 scripts/audit-gate.py $$tmp/audit.json $(AUDIT_LEVEL) || rc=$$?; \
@@ -896,7 +918,7 @@ audit:
 #
 # CI does not fail on advisories or an unreachable endpoint, so `make ci` does
 # not either. Direct `make audit` keeps its non-zero status.
-audit-report:
+audit-report: ## Run audit without failing on its result
 	@$(MAKE) --no-print-directory audit || true
 
 # scan-image builds the container and scans it, plus the binaries inside it,
@@ -929,11 +951,11 @@ docker cp $(TRIVY_TARBALL) $$cid:/tmp/scan.tar && docker start -a $$cid $(2) || 
 docker rm -f $$cid >/dev/null; rm -f $(TRIVY_TARBALL); exit $$status
 endef
 
-scan-image:
+scan-image: ## Build the container image and scan it with Trivy
 	$(call trivy_scan,table)
 
 # scan-image-sarif emits machine-readable output for the Security tab.
-scan-image-sarif:
+scan-image-sarif: ## Scan the container image and write a SARIF report
 	$(call trivy_scan,sarif,> trivy-results.sarif)
 
 # ci runs the full pipeline exactly as the GitHub workflow does, so a green
@@ -947,11 +969,11 @@ scan-image-sarif:
 # seconds, the browser suite takes a minute. One dependency graph, so shared
 # prerequisites are built once -- check-bundle-current reads the bundle from HEAD
 # rather than the working tree, so it does not care whether build has run yet.
-ci: fmt-check vet lint vulncheck gosec audit-report test test-fips test-extensions check-bundle-current build build-both integration-test test-e2e
+ci: fmt-check vet lint vulncheck gosec audit-report test test-fips test-extensions check-bundle-current build build-both integration-test test-e2e ## Run the full CI pipeline; needs Docker
 	@echo ""
 	@echo "CI pipeline passed."
 
-ci-fast: fmt-check vet lint vulncheck gosec audit-report test test-fips test-extensions check-bundle-current build build-both
+ci-fast: fmt-check vet lint vulncheck gosec audit-report test test-fips test-extensions check-bundle-current build build-both ## Run the CI pipeline without the container and browser suites
 	@echo ""
 	@echo "CI (fast) passed. Container and browser suites were skipped."
 
@@ -966,7 +988,7 @@ ci-fast: fmt-check vet lint vulncheck gosec audit-report test test-fips test-ext
 # on, whatever GOAMD64 says. release.yml therefore runs this inside the
 # Dockerfile's builder image and then runs check-cpu-baseline on the result.
 RELEASE_DIR ?= dist
-release-build: build-frontend
+release-build: build-frontend ## Build the release server binary into RELEASE_DIR
 	@mkdir -p $(RELEASE_DIR)
 	CGO_ENABLED=1 go build -trimpath -tags "$(SERVER_TAGS)" -ldflags "$(LDFLAGS) -s -w" \
 		-o $(RELEASE_DIR)/sysmon-server-$(VERSION)-linux-$(shell go env GOARCH) ./cmd/sysmon
@@ -976,7 +998,7 @@ release-build: build-frontend
 
 # release-build-desktop additionally links the Wails GUI, which requires the
 # GTK and WebKit development packages from "make deps".
-release-build-desktop: build-frontend
+release-build-desktop: build-frontend ## Build the release desktop binary into RELEASE_DIR
 	@mkdir -p $(RELEASE_DIR)
 	CGO_ENABLED=1 go build -trimpath -tags "$(DESKTOP_TAGS)" -ldflags "$(LDFLAGS) -s -w" \
 		-o $(RELEASE_DIR)/sysmon-$(VERSION)-linux-$(shell go env GOARCH) ./cmd/sysmon
@@ -990,7 +1012,7 @@ release-build-desktop: build-frontend
 #
 #   make check-cpu-baseline BINARIES=bin/sysmon-server
 BINARIES ?= $(filter-out %.sha256,$(wildcard $(RELEASE_DIR)/sysmon-*))
-check-cpu-baseline:
+check-cpu-baseline: ## Check that the release binaries run on the baseline CPU
 	@./scripts/check-cpu-baseline.sh $(BINARIES)
 
 # sbom writes a CycloneDX SBOM for each binary in SBOM_BINARIES and one for the
@@ -1009,7 +1031,7 @@ check-cpu-baseline:
 SBOM_DIR ?= sbom
 SBOM_BINARIES ?= $(BINARIES)
 SBOM_COMMIT ?= $(shell git rev-parse HEAD)
-sbom: $(FRONTEND_STAMP)
+sbom: $(FRONTEND_STAMP) ## Write a CycloneDX SBOM for each binary and the Go module
 	@$(TOOL) check "$(CYCLONEDX_GOMOD)" $(CYCLONEDX_GOMOD_PKG) $(CYCLONEDX_GOMOD_VERSION) || { echo "Run: make tool-cyclonedx-gomod" >&2; exit 1; }
 	@test -n "$(strip $(SBOM_BINARIES))" || { echo "sbom: no binaries; name them with SBOM_BINARIES" >&2; exit 1; }
 	@test "$(SBOM_COMMIT)" = "$$(git rev-parse HEAD)" || { echo "sbom: SBOM_COMMIT is not the checked-out commit" >&2; exit 1; }
@@ -1026,7 +1048,7 @@ sbom: $(FRONTEND_STAMP)
 		--out "$(SBOM_DIR)" $(SBOM_BINARIES)
 
 # test-sbom runs the tests of scripts/sbom.py on fixtures. No network.
-test-sbom:
+test-sbom: ## Run the tests of scripts/sbom.py
 	python3 -I -B scripts/sbom-test.py
 
 # RELEASE is read LITERALLY by the two targets below. A command-line variable
@@ -1056,7 +1078,7 @@ override RELEASE_TAG_RE := ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-
 #
 #   make changelog-assemble RELEASE=v0.3.0-alpha
 changelog-assemble: override export ASM_RELEASE := $(value RELEASE)
-changelog-assemble:
+changelog-assemble: ## Fold changelog.d into CHANGELOG.md for RELEASE
 	@test -n "$$ASM_RELEASE" || { echo 'ERROR: state the version explicitly: make changelog-assemble RELEASE=vX.Y.Z-alpha'; exit 1; }
 	@printf '%s' "$$ASM_RELEASE" | grep -Ezq '$(RELEASE_TAG_RE)' || { echo "ERROR: not a release tag (vX.Y.Z, optionally -alpha or -rc.N): $$ASM_RELEASE"; exit 1; }
 	@set -eu; \
@@ -1089,7 +1111,7 @@ changelog-assemble:
 #
 #   make check-changelog RELEASE=v0.2.0-alpha
 check-changelog: override export CHK_RELEASE := $(value RELEASE)
-check-changelog:
+check-changelog: ## Check that VERSION and CHANGELOG.md match RELEASE
 	@test -n "$$CHK_RELEASE" || { echo 'ERROR: state the tag: make check-changelog RELEASE=vX.Y.Z-alpha'; exit 1; }
 	@printf '%s' "$$CHK_RELEASE" | grep -Ezq '$(RELEASE_TAG_RE)' || { echo "ERROR: not a release tag (vX.Y.Z, optionally -alpha or -rc.N): $$CHK_RELEASE"; exit 1; }
 	@printf '%s\n' "$${CHK_RELEASE#v}" | cmp -s - VERSION || { echo "ERROR: VERSION is not exactly $${CHK_RELEASE#v}; bump it in the release commit. It holds:"; od -c VERSION; exit 1; }

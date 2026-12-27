@@ -247,6 +247,9 @@ package directories map to one target name.
 | `make integration-test-<pkg>` | Runs the integration suite in the devcontainer and fails if the package's integration coverage is below 90% |
 | `make bench-<pkg>` | Runs the package's benchmarks; exists for packages that have benchmarks |
 | `make coverage` | `coverage-<pkg>` for every package |
+| `make coverage-report` | Prints every package's unit coverage and applies no floor. It fails only when a package's tests fail |
+| `make vuln` | The same as `make vulncheck`: known vulnerabilities, in every shipped build shape |
+| `make help` | Lists the targets written in the Makefile, each with a short description |
 
 `<pkg>` is the package directory with a leading `pkg/` or `internal/` dropped
 and each remaining slash replaced by a dash. For example, `pkg/collector` is
