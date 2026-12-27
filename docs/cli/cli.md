@@ -95,7 +95,8 @@ every five minutes. Ctrl+C stops it.
 
 The sleep is the interval minus the time that collection and rendering took, so
 `--refresh 1` means one frame per second. The first frame has no earlier reading
-to measure rates against, so CPU usage reads `-` until the second.
+to measure rates against, so a core's CPU usage reads `-`, and disk I/O and
+container CPU and I/O rates read 0, until the second.
 
 ```bash
 sysmon --refresh 2 network
@@ -317,8 +318,9 @@ Alias: `vm`.
 
 Virtual machines running on the host, described from the hypervisor process:
 guest name, UUID, vCPUs, CPU usage, configured and resident memory, uptime, and
-the host NICs and disk images backing the guest. A guest in a libvirt
-machine scope adds disk I/O and the memory charged to its cgroup. Metrics from inside the guest are not reported.
+the host NICs and disk images backing the guest. A guest in a systemd scope,
+where libvirt puts its guests, adds disk I/O and the memory charged to that
+cgroup. Metrics from inside the guest are not reported.
 
 Memory is reported twice: the guest's configured RAM, and the hypervisor's
 resident set on the host. The second is normally lower, because guest memory is
