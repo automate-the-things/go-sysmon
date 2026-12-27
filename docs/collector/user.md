@@ -1,6 +1,6 @@
 # Collector — using it
 
-> **Status: NORMATIVE** · Scope: what the collector can and cannot read on your machine · Last verified: 2026-12-23
+> **Status: NORMATIVE** · Scope: what the collector can and cannot read on your machine · Last verified: 2026-12-27
 > Conflicts with this document are defects. Fix them here first.
 
 The collector is what reads your machine for `sysmon`, the dashboard and the
@@ -13,8 +13,9 @@ run them.
 sysmon doctor
 ```
 
-It reports, per capability, `ok`, `degraded` or `unavailable`, and a fix where
-one exists. Nothing is changed on the machine.
+It marks each capability `✓` (ok), `!` (degraded) or `✗` (unavailable), and
+names a fix where one exists. `sysmon doctor --json` gives the status as a word.
+Nothing is changed on the machine.
 
 ## What affects the readings
 
@@ -170,8 +171,15 @@ A container is listed under its main process name, not the name you gave to
 ## Show container images
 
 ```sh
-sysmon images
+sysmon images                  # every image, largest first
+sysmon images --unused         # only images no container uses
+sysmon images --filter nginx   # only images whose tag or ID contains the text
+sysmon images --sort created   # size (default), shared, tag, id, created or used
+sysmon images --limit 10       # at most this many; 0, the default, shows all
+sysmon images --json
 ```
+
+The command reads once and exits; `--refresh` has no effect on it.
 
 Images, layers and volumes come from the container runtime's API socket. Give
 the process access to it with the runtime's group (for example `docker`) or, in
@@ -186,10 +194,13 @@ The free space on the runtime's data directory is shown without the socket.
 ## How fresh the numbers are
 
 Fast-changing values (CPU, memory, network, load) update every poll. GPU,
-processes, sensors and containers update every fifth poll, and disks,
-accelerators and container images every thirtieth, so at a 1 s interval a disk's
-health can be up to 30 s old. Drive bays are polled once a minute. The `--refresh`
-mode on the CLI re-reads everything else each frame.
+processes, sensors and containers update every fifth poll, and disks and
+accelerators (NPUs) every thirtieth, so at a 1 s interval a disk's health can be
+up to 30 s old. Drive bays are polled at most once a minute, and the list of
+container images and their sizes at most once every five minutes.
+
+`--refresh` on the CLI reads everything on each frame, except the drive bays and
+the container images, which keep those limits.
 
 ## Troubleshooting
 
