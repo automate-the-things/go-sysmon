@@ -609,8 +609,8 @@ never rewrites. It is read in the constructor.
 
 The table, `/sys/firmware/dmi/tables/DMI`, is `0400 root:root`. go-sysmon
 reads it only when the process may read it, and never escalates to get at it:
-no `sudo`, no setuid helper. When it cannot read the table, the module list
-comes from ghw where ghw has the data, and otherwise the modules are
+no `sudo`, no setuid helper. When it cannot read the table, or finds no module
+in it, the module list comes from ghw where ghw has the data, and otherwise the modules are
 unknown. `sysmon doctor` reports which of the three holds (readable, absent,
 refused). The user guide says
 [how to grant access](user.md#show-the-memory-modules).
@@ -662,7 +662,7 @@ is best-effort: a missing source produces an empty list, not an error.
 | Reading | Source | Notes |
 |---|---|---|
 | Core temperatures | `/sys/class/hwmon/*/temp*_input` | From `coretemp` (the "Core N" inputs) and `k10temp` (the "Tccd N" inputs; `Tctl` and `Tdie` are skipped). Carries package, core, current value, and the high and critical thresholds when the driver publishes them |
-| Core voltages | hwmon voltage inputs | Looks for Vcore and VID labels, and merges the first match into the CPU entries |
+| Core voltages | hwmon voltage inputs | Every chip's inputs, read in number order up to the first gap after `in0`. The first one labelled `Vcore` or `VID` is merged into the CPU entries |
 | Package power | RAPL zones `intel-rapl:*` named `package-*` | Draw in watts, maximum limit, energy in joules. Watts are 0 on the first reading |
 | Thermal throttling | `/sys/devices/system/cpu/cpu*/thermal_throttle/` | Per core and per package. Counters since boot, not rates |
 | Thermal zones | `/sys/class/thermal/thermal_zone*/` | Name, type, current temperature and policy. Covers what `coretemp` does not, such as the chipset or a laptop's ambient sensor |
@@ -1011,7 +1011,7 @@ Guest configuration is parsed from the command line:
 
 | Field | Source |
 |---|---|
-| `name` | `-name guest=NAME`, or Firecracker's `--id NAME`, falling back to the process name |
+| `name` | `-name guest=NAME` or `-name NAME`, or Firecracker's `--id NAME`, falling back to the process name |
 | `uuid` | `-uuid` |
 | `vcpus` | `-smp N` or `-smp cpus=N` |
 | `memory_bytes` | `-m`, accepting `4096`, `4G` and `size=65536000k` |
@@ -1029,7 +1029,7 @@ These fields describe the running guest:
 
 | Field | Source | What it tells you |
 |---|---|---|
-| `vcpu_threads` | `/proc/<pid>/task/*/comm` matching `CPU N/KVM` | vCPU threads the hypervisor actually created. A mismatch with `vcpus` means the guest is still starting or the topology changed at runtime |
+| `vcpu_threads` | `/proc/<pid>/task/*/comm` starting with `CPU `, such as `CPU 0/KVM` | vCPU threads the hypervisor actually created. A mismatch with `vcpus` means the guest is still starting or the topology changed at runtime |
 | `thread_count` | thread directory count | Every thread including I/O and emulation workers |
 | `uptime_seconds` | process start time | How long the guest has been running |
 | `net_rx_rate` / `net_tx_rate` | joined from the tap interfaces | The guest's real network throughput, measured from the host. **Reported from the guest's perspective**: traffic the host receives on the tap is traffic the guest sent |
