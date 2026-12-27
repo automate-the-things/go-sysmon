@@ -6,10 +6,10 @@
 ## Before you start
 
 Build or install the binary ([Deployment](../server/user.md#deployment)).
-No server or config file is needed: every command except `healthcheck` reads the
-machine it runs on. Only [`images`](cli.md#images) needs a container runtime, and
-access to its API socket. Some readings need privilege. SMART is the main one: root can read it,
-and [`storage`](cli.md#storage) lists what another account needs.
+No server or config file is needed: the hardware commands read the machine they
+run on. Only [`images`](cli.md#images) needs a container runtime, and access to
+its API socket. Some readings need privilege. SMART is the main one: root can
+read it, and [`storage`](cli.md#storage) lists what another account needs.
 
 ## First run
 
