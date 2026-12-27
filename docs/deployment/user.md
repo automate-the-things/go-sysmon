@@ -16,7 +16,8 @@ make deploy HOST=metrics.example.com
 
 - systemd, and an `x86_64` CPU
 - SSH access with a key (not a password — the deploy runs unattended)
-- `sudo` for that account, or SSH in as root and pass `SUDO=`
+- `sudo` for that account without a password prompt, or SSH in as root and pass
+  `SUDO=`
 
 That is the whole list. No container runtime, no Go, no Node, no package
 repository, and no outbound network access.
@@ -199,7 +200,7 @@ reloaded. There is no data to migrate, because sysmon stores none.
 ```bash
 systemctl status go-sysmon.service            # is it up, and what is it using
 journalctl -u go-sysmon.service -f            # follow the log
-journalctl -u go-sysmon.service -p warning    # just the problems
+journalctl -u go-sysmon.service -g 'level=(WARN|ERROR)'    # just sysmon's warnings and errors
 sudo systemctl restart go-sysmon.service      # after editing sysmon.env
 /usr/local/bin/sysmon-server doctor           # what your account can see
 ```
@@ -275,7 +276,8 @@ that host. When it says that no device reports SMART, there is nothing to
 grant.
 
 **`doctor` marks `image inventory` with ✗** — expected on a host with no
-container runtime. Nothing is wrong.
+container runtime, and when your account may not open the runtime's socket. The
+service itself can open it. Nothing is wrong.
 
 **DIMM manufacturer and part numbers are blank** — the service can read the module
 table, so the firmware most likely left the fields empty or filled them with

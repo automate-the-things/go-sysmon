@@ -19,8 +19,8 @@ The packages the server uses have their own contracts:
 | `server.Config` | `Monitor` (required), `Addr`, `Assets`, `TLS`, `Fleet`, `Config`, `Exporter`, `History`, `SecurityHeaders`, `TrustedProxies`, `Version`, `GitCommit`, `BuildDate`, `Alerts`. Every field except `Monitor` is optional |
 | `server.TLS` | `CertFile`/`KeyFile` (both or neither), `Config *tls.Config` (cloned), `GetConfigForClient` (per handshake). The three compose |
 | `(*Server).Listen() (net.Addr, error)` | Binds and returns the bound address (port 0 resolves here) |
-| `(*Server).Start() error` | Serves on the bound listener, over TLS when configured; blocks. A clean shutdown returns nil |
-| `(*Server).Stop(ctx) error` | Graceful shutdown within `ctx` |
+| `(*Server).Start() error` | Serves on the bound listener, binding first when `Listen` was not called, over TLS when configured; blocks. A clean shutdown returns nil |
+| `(*Server).Stop(ctx) error` | Graceful shutdown within `ctx`. Also releases a listener that was bound and never served |
 | `(*Server).UsesTLS() bool`, `Addr() string` | Scheme and bound address (`""` before bind) |
 | `(*Server).ServeHTTP` | The server is an `http.Handler`, so an embedder can mount it and terminate TLS itself |
 | `server.DefaultSecurityHeaders()` | A fresh copy of the default header set |
@@ -55,7 +55,7 @@ the same way.
 
 | Symbol | Contract |
 |---|---|
-| `memlimit.Detect(root, getenv) (Limits, error)` | Reads this process's cgroup v2 `memory.high` and `memory.max`, the tightest on the path to the cgroup root. `Limits.Applied` is 90% of `memory.high`, or of `memory.max` when no usable `memory.high` is set. A set `GOMEMLIMIT` wins: `Source` names it and `Applied` is 0. No cgroup v2, or no ceiling, is an empty `Limits` and no error |
+| `memlimit.Detect(root, getenv) (Limits, error)` | Reads this process's cgroup v2 `memory.high` and `memory.max`, the tightest on the path to the cgroup root. `Limits.Applied` is 90% of `memory.high`, or of `memory.max` when no usable `memory.high` is set. A set `GOMEMLIMIT` wins: `Source` names it and `Applied` is 0. No cgroup v2, or no ceiling, is an empty `Limits` and no error; a file that cannot be read or parsed is `types.CgroupReadError` or `types.CgroupParseError` |
 | `memlimit.Apply(l)` | Sets the Go runtime's memory limit to `l.Applied`; does nothing when it is 0 |
 | `Limits.Incoherent` | `memory.high` is at or above `memory.max`, so the limit is derived from `memory.max`; `serve` logs a warning |
 | `sdnotify.New(getenv, pid) (*Notifier, error)` | Connects to `NOTIFY_SOCKET` and reads the watchdog interval. Without the variable it returns a nil `*Notifier` and no error; a socket that cannot be dialled is `types.NotifySocketError` |
@@ -287,6 +287,8 @@ targets for working on the code:
 | `make dev` | Wails dev mode, with hot reload |
 | `make test` | The unit suite in every build shape, under `-race` |
 | `make test-<pkg>`, `coverage-<pkg>`, `integration-test-<pkg>`, `bench-<pkg>` | One package; see [Coverage](../testing/engineering.md#coverage) |
+| `make test-fips` | The unit suite in FIPS mode |
+| `make test-extensions` | The panel extensions' unit tests, under Node.js |
 | `make coverage` | Every package against the 90% floor |
 | `make integration-test` | The full suite in the devcontainer (`build/docker/devcontainer`); needs Docker |
 | `make test-e2e` | Playwright, against a real browser. `cmd/sysmon/frontend/tests/subpath.spec.ts` checks the [sub-path](user.md#under-a-sub-path) layout through a real path-stripping proxy |
@@ -294,12 +296,14 @@ targets for working on the code:
 | `make lint` | gofmt, `go vet` and golangci-lint in every build shape, actionlint, and the repository's `check-*` gates, among them the version pins, the frontend lockfile's registry and the Playwright spec type-check |
 | `make check-latest` | Online: fails when any pin is behind its latest stable release; see [Toolchain](../testing/architecture.md#toolchain) |
 | `make fmt` | Rewrites files with gofmt |
+| `make check-bundle-current` | Fails when the committed dashboard bundle is not what the source builds |
+| `make gosec` | Security analysis in every build shape |
 | `make vulncheck` | govulncheck across dependencies and the standard library |
 | `make audit` | `npm audit` on the frontend |
 | `make ci` | The whole local gate, from the targets the CI workflow calls |
 | `make ci-fast` | The same, without containers and browsers |
 | `make install-extension-cinnamon` | Installs the panel applet |
-| `make clean` | Removes build artifacts |
+| `make clean` | Removes build artifacts, `node_modules` and the frontend bundle in `cmd/sysmon/frontend/dist`, which is committed: restore it with `make build-frontend` |
 
 Analysis tools are pinned once, in the Makefile, and every lint and scan target
 refuses a binary at any other version.

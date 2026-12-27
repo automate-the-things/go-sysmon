@@ -169,9 +169,9 @@ expect to still be running tomorrow.
 | Cinnamon applet, system tray | **no** | **no** |
 | Container runtime | **no** | **no** |
 
-Neither target installs the desktop build or the Cinnamon panel applet. Both
-need a display and the GTK/WebKit libraries, and have no meaning on a headless
-host; the applet is installed by `make install-extension-cinnamon` on the
+Neither target installs the desktop build or the Cinnamon panel applet. The
+desktop build needs a display and the GTK and WebKit libraries, the applet needs
+a Cinnamon session, and neither has any meaning on a headless host. The applet is installed by `make install-extension-cinnamon` on the
 workstation that runs the desktop.
 
 ## Managing the service afterwards
@@ -185,7 +185,7 @@ systemctl stop go-sysmon.service
 systemctl disable --now go-sysmon.service     # stop and leave it stopped at boot
 
 journalctl -u go-sysmon.service -f            # follow the log
-journalctl -u go-sysmon.service -p warning    # just the problems
+journalctl -u go-sysmon.service -g 'level=(WARN|ERROR)'    # just sysmon's warnings and errors
 ```
 
 To see what the installed binary can read on that host, as the account you run
