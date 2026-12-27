@@ -26,7 +26,7 @@ service.
   deploy/go-sysmon.service  ── scp ────▶ /etc/systemd/system/go-sysmon.service
                                               │
                                               ▼
-                                    systemctl enable --now
+                                    systemctl enable, restart
                                               │
                                               ▼
                               one process, one TCP listener
