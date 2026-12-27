@@ -168,9 +168,10 @@ spec nobody type-checks can assert against a field that does not exist.
 
 - **errcheck over all code.** `.golangci.yml` does not use the
   `std-error-handling` preset and sets `check-blank`, so `_ = f.Close()` is
-  reported like `f.Close()`. No exclusion rule exempts a file from it. The only
-  excluded functions are the `fmt.Fprint` family, whose errors `pkg/cli`'s
-  `errWriter` records.
+  reported like `f.Close()`. No exclusion rule exempts a file from it. The file
+  excludes only the `fmt.Fprint` family, whose errors `pkg/cli`'s `errWriter`
+  records; errcheck itself also skips `fmt.Print` and writes to a
+  `strings.Builder`.
 - **Every test file is linted.** golangci-lint runs in every shape in
   [build shapes](architecture.md#build-shapes), since a file behind a tag is
   invisible to a run without it.
