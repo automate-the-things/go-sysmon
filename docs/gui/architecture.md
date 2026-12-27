@@ -424,7 +424,7 @@ each. The NPU panel's client list is a plain table.
 A caller supplies columns (each with an optional `sortValue`) and a snippet that
 renders one row's cells. The component owns filtering, ordering and paging.
 Controls are a search box, a 10/25/50/100 page-size selector, and a `«  n / m  »`
-pager with a "Showing 1-25 of 84" range.
+pager with a "Showing 1–25 of 84" range.
 
 - Numeric columns sort largest-first on the first click. For CPU, memory and
   size, that is the end you are looking for.

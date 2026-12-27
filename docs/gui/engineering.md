@@ -93,20 +93,20 @@ background most text sits on:
 
 | token | stock | contrast |
 |---|---|---|
-| `success` | `#00d390` | 1.85:1 |
+| `success` | `#00d390` | 1.84:1 |
 | `warning` | `#fcb700` | 1.66:1 |
 | `error` | `#ff627d` | 2.71:1 |
-| `info` | `#00bafe` | 2.10:1 |
+| `info` | `#00bafe` | 2.09:1 |
 
 `src/app.css` overrides them. Hue and chroma are preserved and lightness is
 reduced until each passes, so a reading still reads as green, amber or red:
 
 | token | value | hex | on `base-200` | on `base-100` |
 |---|---|---|---|---|
-| `success` | `oklch(52% 0.15 163.223)` | `#00824f` | 4.60:1 | 4.88:1 |
-| `warning` | `oklch(55% 0.189 84.429)` | `#a36200` | 4.61:1 | 4.88:1 |
-| `error` | `oklch(57% 0.194 13.428)` | `#d03155` | 4.67:1 | 4.95:1 |
-| `info` | `oklch(53.5% 0.136 232.661)` | `#0078ae` | 4.61:1 | 4.88:1 |
+| `success` | `oklch(52% 0.15 163.223)` | `#00824f` | 4.59:1 | 4.88:1 |
+| `warning` | `oklch(55% 0.189 84.429)` | `#a36200` | 4.59:1 | 4.88:1 |
+| `error` | `oklch(57% 0.194 13.428)` | `#d03155` | 4.65:1 | 4.94:1 |
+| `info` | `oklch(53.5% 0.136 232.661)` | `#0078ae` | 4.60:1 | 4.89:1 |
 
 The matching `-content` tokens are white. The stock ones are dark, for dark text
 on a light chip; against these values they would be dark on dark.
@@ -118,10 +118,10 @@ The stock dark status colours pass and are not overridden. Against dark
 
 | token | hex | contrast |
 |---|---|---|
-| `success` | `#00d390` | 8.53:1 |
+| `success` | `#00d390` | 8.56:1 |
 | `warning` | `#fcb700` | 9.51:1 |
-| `error` | `#ff627d` | 5.84:1 |
-| `info` | `#00bafe` | 7.54:1 |
+| `error` | `#ff627d` | 5.82:1 |
+| `info` | `#00bafe` | 7.55:1 |
 | `base-content` | `#ecf9ff` | 15.62:1 |
 
 The four status values are the ones that fail on white. A palette is only
@@ -142,7 +142,7 @@ The charts draw nothing in `primary`.
 
 ### Surfaces
 
-The light margins are thin, 0.1 to 0.17 over AA, so a darker surface undoes
+The light margins on a card are thin, 0.09 to 0.15 over AA, so a darker surface undoes
 them. The contrast suite measures the tokens on every surface the rule covers:
 
 | surface | where | light |
@@ -155,7 +155,8 @@ them. The contrast suite measures the tokens on every surface the rule covers:
 **`base-300` carries no semantic text.** The four status colours measure
 4.20-4.26:1 on it in the light theme. A tile nested inside a card (the GPU, NPU
 and SMART detail tiles, the Overview pressure tiles) sits on `base-100` with a
-`base-300` border, not on a `base-300` fill. Text on `base-300`, such as a
+`base-300` border, not on a `base-300` fill. A SMART tile that reports a problem
+has a `warning` or `error` border at `/50` instead. Text on `base-300`, such as a
 `DataTable` header or text placed directly on the page, must be `base-content`
 at `/70` or stronger: `/60` is 4.45:1 there. The contrast suite walks the
 content of every tab except Fleet and fails on any semantic colour painted over
@@ -207,12 +208,13 @@ One text colour, several levels of emphasis:
 | class | role | light | dark |
 |---|---|---|---|
 | `text-base-content` | primary values, table cells | 16.68:1 | 15.62:1 |
-| `text-base-content/70` | card and section titles | 6.40:1 | 8.19:1 |
+| `text-base-content/80` | the CPU, GPU and NPU detail lines, the interval and range selects | 9.02:1 | 10.37:1 |
+| `text-base-content/70` | card and section titles, `DataTable` headers | 6.40:1 | 8.19:1 |
 | `text-base-content/60` | labels, units, descriptions, empty states | **4.58:1** | 6.36:1 |
 | `text-base-content/30` | decoration only: the `/` between two values | 1.95:1 | 2.62:1 |
 
 **`/60` is the floor for anything a reader must read.** Below it is decoration:
-a separator, an outline icon. There is no level in between. Composited over the
+the separator. There is no level in between. Composited over the
 card, `/50` is 3.35:1 in the light theme, and no colour rescues it: pure black at
 `/50` over `#f8f8f8` is about 3.96:1. For a fourth level of muting, use size,
 weight or letterform. Labels differ from descriptions by being uppercase, not by
@@ -237,9 +239,9 @@ others name a fixed colour, which is the same in both themes.
 Light values, measured on `#f8f8f8`:
 
 ```text
-usage    ok #1d805b  warn #906b0f  crit #b65252     4.60:1 each
+usage    ok #1d805b  warn #906b0f  crit #b65252     4.58:1 and up
 series   #27a073 #2b97c7 #cf7830 #977de3
-         #da65a2 #aa8a0a #e26767 #1f9f8e           3.10:1 each
+         #da65a2 #aa8a0a #e26767 #1f9f8e           3.09:1 and up
 ```
 
 The dark theme has its own usage and series values. Axes, gridlines, tooltip
@@ -263,16 +265,17 @@ information by size, weight, opacity and letterform:
 The unit sits in `flex items-baseline gap-1` with the value, so "52.6" and "%"
 read as one measurement.
 
-These sizes carry the whole dashboard. Needing another usually means a hierarchy
+These sizes carry the dashboard. The one exception is the uppercase sub-labels
+in the Overview pressure tiles, at `text-[0.65rem]`. Needing another usually means a hierarchy
 problem, not a size problem.
 
 | size | role | frequency |
 |---|---|---|
 | `text-2xl` | the one headline number on a stat card | rare |
-| `text-lg` | a panel's single most important figure | rare |
-| `text-base` | body, table cells, most content | default |
-| `text-sm` | card titles, units, secondary controls | common |
-| `text-xs` | labels, captions, badges, chart legends | very common |
+| `text-lg` | the host name, and the figures on the SMART detail tiles | rare |
+| `text-base` | the application name, a GPU or NPU name, the configuration dialog's title | rare |
+| `text-sm` | card titles, units, tab labels; also the size a card body sets for text without a class | common |
+| `text-xs` | labels, captions, badges, the navbar controls; table cells are this size in a `table-sm` and one step smaller, 0.6875rem, in a `table-xs` | very common |
 
 Card titles are `card-title text-sm text-base-content/70`.
 
@@ -282,6 +285,7 @@ Card titles are `card-title text-sm text-base-content/70`.
 |---|---|
 | `p-4` | card body |
 | `p-3` | nested card body |
+| `p-2` | a card that holds a small gauge |
 | `space-y-4` | between the sections of a page |
 | `space-y-1` | between rows inside a group |
 | `gap-4` / `gap-3` | grid and flex gutters |

@@ -65,23 +65,26 @@ sysmon serve --addr :8080      # then open http://localhost:8080
   both exist, an interface's send and receive rates read "unknown", not "0 bps".
   A measured zero reads "0 bps".
 - **DNS is per interface.** Each interface's card lists the resolvers configured
-  for that interface, and its search domains. An interface with none shows no DNS
-  line.
+  for that interface, and its search domains. An interface with no resolver shows
+  no DNS line.
 - **Wifi link.** A wifi interface's card shows the driver's link quality
   (higher is better; the scale is the driver's), the signal level and, when the
   driver reports it, the noise floor, both in dBm. Wired interfaces show none.
   An associated interface also shows its SSID and the BSSID of its access point
   ([Wireless](../collector/architecture.md#wireless)).
 - **Disk peaks.** Each disk card shows, beside the current figures, the peaks
-  since the server started: utilisation, queue length, and read and write
-  throughput (binary bytes per second, as disk rates are elsewhere). Read and
-  write throughput read `now / peak`; the used-space gauge carries `peak N% used`.
+  since the server (or the desktop app) started: utilisation, queue length, and
+  read and write throughput (binary bytes per second, as disk rates are
+  elsewhere). Queue length and throughput read `now / peak`. Utilisation adds
+  `(peak N%)` once a peak above zero is recorded, and the used-space gauge
+  carries `peak N% used`.
 - **Disk identity.** The card's subtitle names the vendor and model (vendor left
   out when unreadable or already part of the model), the device size, and the
-  transport (NVMe, SATA, SAS, …). A size, transport or peak that could not be
-  read says `unknown`, never 0.
-- **Swap paging.** The Memory tab's Swap card shows pages swapped in and out
-  since boot, as bytes and as pages, beside occupancy: full swap that nothing
+  transport (NVMe, SATA, SAS, …), then the drive type and, when known, the
+  firmware, NVMe version, controller and serial number. A size, transport or
+  used-space peak that could not be read says `unknown`, never 0.
+- **Swap paging.** The Memory tab's Swap card, present when the host has swap,
+  shows pages swapped in and out since boot, as bytes and as pages, beside occupancy: full swap that nothing
   touches is not pressure, and paging is. A host whose `/proc/vmstat` has no
   swap counters shows `unknown`.
 
