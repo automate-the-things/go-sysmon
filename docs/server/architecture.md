@@ -227,7 +227,9 @@ A patch applies to exactly one frame: the one before it. The server sends a
 The client checks too. A gap in the sequence, a patch that does not fit what it
 holds, a patch arriving with no snapshot to apply it to, **or a frame that is
 not a frame** all cause it to drop the stream and reopen — which begins with a
-whole snapshot.
+whole snapshot. It reopens at once for three failures in a row
+(`MAX_IMMEDIATE_RESYNCS`), then waits 3 s before each reopen until a delta
+applies. While the connection itself cannot be made, that wait doubles to 30 s.
 
 **A missed frame never leaves stale values rendering as current.** Applying a
 patch across a gap produces a snapshot that never existed on the server and
@@ -310,11 +312,9 @@ drifted, and would do it silently.
 A frame that parsed is not a measurement. `JSON.parse(data) as FullFrame` checks
 nothing at runtime: `null`, a number, `{}` or an envelope with no payload all
 pass it. So `transport.ts` validates the envelope strictly, and then the payload
-of every `full` frame **and the result of every delta**, against the container
-fields the `Snapshot` type declares anywhere in its tree — the timestamp, the
-sections the panels read, and every list, including nested ones such as
-`memory.dimms`, `processes.process_list`, `sensors.psi.*` and the
-virtualization lists.
+of every `full` frame **and the result of every delta** (`src/lib/schema.ts`),
+against the shape of the whole `Snapshot` type: every section, every list, and
+every field of every list element.
 
 Both are checked because a patch whose root operation is a replacement produces
 a new snapshot without a `full` frame ever arriving:
@@ -327,27 +327,31 @@ through `?? []`. The server never sends `null` for any list (see
 patch that empties a list describes it as `[]`: an empty keyed order, or a
 replacement with `[]`.
 
-The shape is three dotted-path tables, derived from the `Snapshot` type.
+The shape is `src/lib/schema.generated.ts`, generated from `pkg/types/types.go`
+by `make generate`. What must be present is named in `src/lib/schema.ts`:
 
-| Table | Rule |
+| What | Rule |
 |---|---|
-| objects | must be an object; the Go types are structs, never pointers |
-| required arrays | `cpus`, `disks`, `networks` — must BE arrays; the store spreads and reduces them with no guard at all |
-| arrays | must be arrays **when present**; null and absent pass |
+| `timestamp` | must be present and a string |
+| required sections (`REQUIRED_SECTIONS`) | must be present and objects |
+| required arrays (`REQUIRED_ARRAYS`) | `cpus`, `disks`, `networks` — must BE arrays; the store spreads and reduces them with no guard at all |
+| every other declared field | may be absent; when present its value must be of the declared kind. A `null` list is read as `[]`, and `null` passes for a field whose Go type is a pointer |
 
-**The check covers containers, not elements.** An accepted frame has the shape
-the page walks: the sections are objects and the lists are lists. The type of a
-value inside a list element is not checked.
+**The check covers elements, not only containers.** A string where a number
+belongs, at any depth, refuses the frame, and the refusal names the path:
+`networks[3].bytes_sent_rate: expected number, got string`. A shape refusal that
+outlasts the immediate retries is logged as an error that says the page and the
+server do not match.
 
-`sensors.psi` is the one section allowed to be missing entirely — a kernel
+`sensors.psi` is the one required section allowed to be missing entirely — a kernel
 without pressure-stall information does not report it and the page guards for
 that — and it is not optional in halves: `psiRows` reads `some_avg10` off
 whatever it is handed, so `cpu`, `memory` and `io` must all be there when
 `psi` is.
 
-A field the server adds is ignored rather than refused, so the tables move only
-when something the UI already reads is renamed or removed — at which point the
-client is broken either way and failing loudly is the better outcome.
+A field the server adds is ignored rather than refused, and one it renames is
+simply absent under its old name, so neither refuses the frame. A required
+section or array that is renamed or removed does.
 
 **A connecting client is given the newest frame, and nothing older behind it.**
 `subscribe()` starts queueing immediately, so the handler drains its queue
