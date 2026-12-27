@@ -398,7 +398,7 @@ jobs:
           linux/amd64 and linux/arm64. The host flags are not optional: without
           them the container reports itself (1 process, its own veth) rather
           than the host. Add `--privileged` for SMART disk health -- capabilities
-          alone are not sufficient. See docs/server/container.md.
+          alone are not sufficient. See docs/server/user.md#containers.
 
           ### Verifying a download
 
