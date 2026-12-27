@@ -383,12 +383,14 @@ def build(mod, npm, lock, overrides, version, commit, binaries):
     """Return {file name: SBOM}, checked, for the module and each binary.
 
     binaries is a list of (name, SHA-256, `bin` SBOM, `go version -m` text).
-    The overrides go on the module's and npm's components, which hold every
-    binary's, so a line that only one binary needs is not unused in another.
+    The overrides go on the module's and the shipped npm components, which hold
+    every binary's, so a line that only one binary needs is not unused in
+    another. A line for an npm package that does not ship is unused.
     """
     shipped = shipped_npm(lock)
     mod, npm = copy.deepcopy(mod), copy.deepcopy(npm)
-    source = mod.get("components", []) + npm.get("components", [])
+    wanted = {npm_key(path, entry) for path, entry in shipped.items()}
+    source = mod.get("components", []) + [c for c in npm.get("components", []) if key(c) in wanted]
     apply_overrides(source, overrides)
 
     files = {}

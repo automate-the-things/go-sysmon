@@ -109,6 +109,16 @@ class SbomTest(unittest.TestCase):
         self.fails("sbom-licences:2: unused", self.build,
                    STD_LINE + "\ngo | github.com/jeremyhahn/go-sysmon | v0.0.0 | MIT | nowhere")
 
+    def test_override_for_dev_only_npm_package_is_unused(self):
+        for name in ("vite", "zrender"):  # dev only, and one that ships
+            del component(self.npm, name)["licenses"]
+        shipped = STD_LINE + "\nnpm | zrender | 6.1.0 | BSD-3-Clause | its LICENSE"
+        bom = self.build(shipped)["sysmon-server.cdx.json"]
+        self.assertEqual(component(bom, "zrender")["licenses"], [{"license": {"id": "BSD-3-Clause"}}])
+        version = component(self.npm, "vite")["version"]
+        self.fails("sbom-licences:3: unused: no npm component vite@", self.build,
+                   shipped + "\nnpm | vite | %s | MIT | its LICENSE" % version)
+
     def test_malformed_override_fails(self):
         for line, want in (("go | std | * | BSD-3-Clause", "want `ecosystem"),
                            ("go | std | * | BSD-3-Clause | ", "want `ecosystem"),
