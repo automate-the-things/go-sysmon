@@ -110,10 +110,16 @@ if ! DYNAMIC_SYMBOLS="$(LC_ALL=C objdump -T "$REPO_ROOT/$BINARY" 2>&1)"; then
 	esac
 fi
 
-# grep exits 1 when nothing matches, which pipefail would turn into a silent
-# exit here instead of the note below.
-NEED_GLIBC="$(printf '%s\n' "$DYNAMIC_SYMBOLS" |
-	{ grep -oE 'GLIBC_[0-9]+\.[0-9]+' || true; } | sed 's/GLIBC_//' | sort -V | tail -1)"
+# grep exits 1 when nothing matches, and only that means the binary has no
+# versioned symbols. Any other failure (2 for an error, 127 when grep is
+# missing) leaves the needed version unknown and must not pass for an answer.
+GLIBC_REFS="$(printf '%s\n' "$DYNAMIC_SYMBOLS" | grep -oE 'GLIBC_[0-9]+\.[0-9]+')" || {
+	GREP_STATUS=$?
+	[ "$GREP_STATUS" -eq 1 ] ||
+		fail "grep failed with status $GREP_STATUS while reading the symbols of $BINARY,
+    so the glibc version it needs is unknown."
+}
+NEED_GLIBC="$(printf '%s\n' "$GLIBC_REFS" | sed 's/GLIBC_//' | sort -V | tail -1)"
 
 if [ -z "$NEED_GLIBC" ]; then
 	note "binary references no versioned glibc symbols (statically linked?)"
