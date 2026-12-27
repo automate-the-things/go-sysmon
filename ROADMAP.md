@@ -60,7 +60,8 @@ Runs as infrastructure and aggregates a fleet of hosts.
 ## Later
 
 - **service-checks** — service checks as scoped in the issue — [#135](../../issues/135) — open
-- **release-signing** — release artifacts are signed; deferred, off the RC milestone — [#152](../../issues/152) — open
+- **tls13-only** — every connection the monitor accepts or makes is TLS 1.3, with no setting that lowers it — [#181](../../issues/181) — open
+- **release-signing** — one signed release statement over every asset and image; deferred, off the RC milestone — [#152](../../issues/152) — open
 - **sbom** — signed CycloneDX SBOM per released artifact; licence check on every PR against an allowlist — [#149](../../issues/149) — open
 
 ## Future
