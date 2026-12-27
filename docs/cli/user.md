@@ -6,9 +6,10 @@
 ## Before you start
 
 Build or install the binary ([Deployment](../server/user.md#deployment)).
-No server, config file or daemon is needed: every command reads the machine it
-runs on. Some readings need privilege. SMART is the main one: root can read it,
-and [`storage`](cli.md#storage) lists what another account needs.
+No server or config file is needed: the hardware commands read the machine they
+run on. Only [`images`](cli.md#images) needs a container runtime, and access to
+its API socket. Some readings need privilege. SMART is the main one: root can
+read it, and [`storage`](cli.md#storage) lists what another account needs.
 
 ## First run
 
@@ -52,7 +53,10 @@ Every verb, its flags and what it prints are in [cli.md](cli.md). The flags of
 - **`containers` or `vms` is empty.** The first line says whether the node has
   a runtime or hypervisor at all, or why that is unknown.
 - **`images` is slow.** It walks every layer through the runtime's API; several
-  seconds on a large library is normal.
+  seconds on a large library is normal. It stops with an error if the query takes
+  more than 60 seconds.
+- **`images` says no container runtime API is reachable.** No Docker or Podman
+  socket answered. `sysmon doctor` checks the same sockets.
 - **`Error: …` and exit 1.** The message is the reason; add `--log-level debug`
   for detail on stderr.
 - **`sysmon` fails to start with a missing shared library.** You are running the

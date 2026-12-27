@@ -123,7 +123,8 @@ Add to this list instead of restating the rules.
   host's devices, not the code. Panel specs are served from
   `mockSnapshotFeed` (`tests/fixtures/mock-sse.ts`), and tabs are opened
   through `tests/fixtures/tabs.ts`. Specs that read the wire itself (`api`,
-  `transport`) or the dashboard behind a path prefix (`subpath`) stay live and
+  `transport`) or the dashboard behind a path prefix (`subpath`), and the
+  tests of the page shell and the theme in `app` and `theme`, stay live and
   never assert the host's readings. `tests/tab-alerts.spec.ts` covers every tab
   with an alert firing. When a browser test says an element is missing, check
   `page.on('pageerror')` before the locator.
@@ -167,9 +168,10 @@ spec nobody type-checks can assert against a field that does not exist.
 
 - **errcheck over all code.** `.golangci.yml` does not use the
   `std-error-handling` preset and sets `check-blank`, so `_ = f.Close()` is
-  reported like `f.Close()`. No exclusion rule exempts a file from it. The only
-  excluded functions are the `fmt.Fprint` family, whose errors `pkg/cli`'s
-  `errWriter` records.
+  reported like `f.Close()`. No exclusion rule exempts a file from it. The file
+  excludes only the `fmt.Fprint` family, whose errors `pkg/cli`'s `errWriter`
+  records; errcheck itself also skips `fmt.Print` and writes to a
+  `strings.Builder`.
 - **Every test file is linted.** golangci-lint runs in every shape in
   [build shapes](architecture.md#build-shapes), since a file behind a tag is
   invisible to a run without it.
@@ -311,7 +313,7 @@ build tag, one package per area:
 | `test/integration/server` | Every API endpoint, security headers, static TLS, a reverse proxy, SSE in whole and delta form (decoded with `pkg/delta`), alerts, shutdown, and `pkg/server` embedded as a library |
 | `test/integration/prom` | The `prometheus,nvml` build against a Prometheus stand-in: remote write, history queries, lookback, the history cadence watch, `/metrics` |
 | `test/integration/tools` | `checklatest`, `checkpins`, `buildtags` and `tsgen` against stand-ins for every release source, a Go module proxy, git mirrors and the GitHub REST API |
-| `test/integration/library` | The importable packages (the watchdog, the monitor and the configuration loader) driven the way an embedding application drives them, against real sockets, files and goroutines |
+| `test/integration/library` | The importable packages (the watchdog, the monitor, the configuration loader and the metric writer) driven the way an embedding application drives them, against real sockets, files and goroutines |
 | `test/integration/projectdocs` | `docs/SPEC.md`, the root `ROADMAP.md` and the feature folders: well-formed features, a folder for each, a roadmap that agrees with the spec, and links between the documents |
 | `test/integration/collector` | A Docker API stand-in, real qemu and Firecracker-named processes, real container cgroups, network devices in a private namespace, install detection, `sysmon doctor` |
 

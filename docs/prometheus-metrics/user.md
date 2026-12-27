@@ -73,7 +73,7 @@ write export the same host series.
 | `sysmon_disk_wear_percent`, `sysmon_disk_spare_percent` | gauge | `device`, `serial` | NVMe wear used and spare blocks remaining; only when SMART is readable |
 | `sysmon_disk_data_units_written_total`, `sysmon_disk_data_units_read_total` | counter | `device`, `serial` | NVMe data units over the drive's life; when non-zero |
 | `sysmon_disk_written_bytes_total`, `sysmon_disk_read_bytes_total` | counter | `device`, `serial` | The same in bytes, data units × 512000 |
-| `sysmon_disk_member_temperature_celsius` | gauge | `serial`, `volume` | Temperature of a drive behind a RAID controller |
+| `sysmon_disk_member_temperature_celsius` | gauge | `serial`, `volume` | Temperature of a drive behind a RAID controller, when reported |
 | `sysmon_disk_member_smart_healthy` | gauge | `serial`, `volume` | 1 when a drive behind a RAID controller reports itself well; only when SMART is readable |
 | `sysmon_raid_degraded` | gauge | `array`, `level` | 1 when the array is degraded, 0 when it is not |
 | `sysmon_raid_active_devices`, `sysmon_raid_total_devices` | gauge | `array` | Members in sync, and members configured |
@@ -99,7 +99,7 @@ own delivery health to `/metrics`, all gauges without labels:
 | `sysmon_remote_write_consecutive_failures` | Failed pushes since the last success |
 | `sysmon_remote_write_last_success_timestamp_seconds` | When the last push succeeded; 0 if none has |
 | `sysmon_remote_write_samples_written_total_current` | Samples accepted since start |
-| `sysmon_remote_write_samples_dropped_total_current` | Samples discarded: refused, or aged out of a full buffer |
+| `sysmon_remote_write_samples_dropped_total_current` | Samples discarded, for whatever reason: refused, aged out of a full buffer, or never written |
 
 ## Swap paging and memory
 
@@ -234,7 +234,8 @@ adds what only a deployment knows. A name go-sysmon reserves (`instance`, `job`,
 `array`, `category`, `core`, `device`, `gpu`, `interface`, `level`, `npu`,
 `package`, `resource`, `rule`, `serial`, `severity`, `slot`, `source`, `volume`)
 is **rejected at load**: your value would be ignored on the series that already
-carry the label, and kept on the others.
+carry the label, and kept on the others. So is a name that begins with `__`, or
+that is not letters, digits and underscores with no leading digit.
 
 ### Changing the target
 
@@ -266,7 +267,8 @@ A rejected write is retried or dropped according to its status, as Remote-Write
 1.0 requires: **429 and every 5xx keep the batch buffered; every other status
 drops it** and counts it in `sysmon_remote_write_samples_dropped_total_current`.
 That includes 408: a receiver that wants a write retried sends 503, and holding
-the batch would block newer ones behind it for nothing.
+the batch would block newer ones behind it for nothing. A push that gets no
+response at all keeps the batch buffered.
 
 ### Redirects
 
@@ -340,7 +342,8 @@ node has read that lookback from the database (see
 writer stores the newest reading each time it ticks, so samples can be a tick
 **plus** a collection apart, and both are counted:
 
-- `sample_interval_ms` plus the collection interval — the larger of
+- `sample_interval_ms`, rounded up to a whole second because the exporter wakes
+  once a second, plus the collection interval — the larger of
   `server.interval_ms` and 60s, the slowest the dashboard can switch to at
   runtime — plus `prometheus.timeout_ms`, since the exporter flushes in line
   and samples nothing while a write is outstanding;
@@ -377,10 +380,10 @@ in three places:
   alert;
 - an error in the log.
 
-All three clear when a reload, or a database lookback raised past the cadence,
-fixes it. A database that stops answering after a violation was measured does
-not clear it: nothing that decides the cadence has changed, so the node stays
-degraded with the re-check pending. A reload is a new configuration, and its
+The status and the alert clear when a reload, or a database lookback raised past
+the cadence, fixes it. A database that stops answering after a violation was
+measured does not clear it: nothing that decides the cadence has changed, so the
+node stays degraded with the re-check pending. A reload is a new configuration, and its
 check starts afresh.
 
 For a counter's `rate()`, the window has to hold at least two samples at the
@@ -394,7 +397,7 @@ An aggregator checks each relayed peer against the interval that peer reports in
 its summary, as `collection_interval_ms`. Two of its stored samples can be a
 relay tick plus that interval apart. The tick is:
 
-- `sample_interval_ms`;
+- `sample_interval_ms`, or one second if that is larger;
 - plus, for each round of the queue the peer can wait in, two `fleet.timeout_ms`:
   a history request, and its fallback to the whole snapshot. History is fetched
   from four peers at a time, so there are `ceil(peers / 4)` rounds;
@@ -406,8 +409,9 @@ figures. The check is repeated before a fetched reading is handed on, so an
 approval that went stale during the fetch is not acted on.
 
 A peer is written and marked "history unverified" when it reports no interval
-(an older build, including any peer too old to serve a summary), or when the
-database's lookback has not been read yet: nothing is assumed in place of the
+(an older build, including any peer too old to serve a summary), when the
+database's lookback has not been read yet, or when this configuration names no
+database to read it from: nothing is assumed in place of the
 missing figure. The check asks the database nothing; it uses the last lookback
 the database gave, which stands through a failed refresh. So a refusal does not
 lapse merely because the database is briefly unreachable.
@@ -535,6 +539,8 @@ two nodes carry is refused with `409`. A range that matched nothing is `200`
 with no series — a node that was switched off for the window genuinely has no
 data, and that is an answer rather than an error.
 
+One request covers at most 90 days; a longer range is refused with `400`.
+
 The server chooses the step when the caller does not, because Prometheus returns
 at most 11000 points and a client picking its own would fail on exactly the
 widest ranges. The step is reported back in the response, since a chart that
@@ -549,7 +555,8 @@ finding the panel it lives on.
 Type a metric (`swap`, `disk read`) or a resource (`sda`, `eth0`, a core
 number). Matches are listed best-first — an exact resource, then a partial one,
 then a metric name — and choosing one charts it over the selected range,
-above the tabs, beside the question that produced it. Up to six at once.
+above the tabs, beside the question that produced it. Up to six at once. A search
+lists at most 24 matches.
 
 What is searched is every metric the dashboard can chart (the list
 `/api/history/metrics` returns) crossed with the disks, interfaces,

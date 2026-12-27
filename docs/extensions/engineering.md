@@ -35,10 +35,10 @@ Everything that can be tested without a desktop lives in `extensions/shared/`.
    events stream. GJS has no `EventSource`, so the applet reads the response body
    through libsoup and feeds each line to the parser in `sse.js`.
 2. It `POST`s the configured rate to `/api/interval`.
-3. Each `snapshot` event repaints the Cairo drawing area, updates the tooltip and
-   refreshes the popup sections.
-4. The drawing area sizes itself to whichever gauges are enabled. The gauge
-   toggles only repaint.
+3. Each `snapshot` event repaints the Cairo drawing area, updates the tooltip and,
+   while the popup is open, refreshes its sections.
+4. The drawing area sizes itself to whichever gauges are enabled. A gauge toggle
+   resizes and repaints it, and sends nothing to the server.
 5. Left-clicking opens the popup; the last item launches the `sysmon` GUI.
 
 ### Invariants
@@ -114,8 +114,8 @@ out.
 
 1. `startSystray` runs the tray in a goroutine via `fyne.io/systray`.
 2. It subscribes to the monitor.
-3. Each snapshot triggers `trayMenu.update`, which rewrites every menu title and
-   adds an item for each GPU the first time it is reported.
+3. Each snapshot triggers `trayMenu.update`, which rewrites the title of every
+   reading and adds an item for each GPU the first time it is reported.
 4. "Open Monitor" calls the Wails `WindowShow`; "Quit" calls the Wails `Quit`.
 5. On shutdown, `stopSystray` calls `systray.Quit()`.
 

@@ -26,12 +26,16 @@ helpers are `FormatBytes` and `FormatPercent` (`format.go`), and
 - Logs go to stderr (or `--log-file`), never stdout, so `--json` stays pipeable.
 - A rate (CPU, network, disk, swap paging) is the difference of two readings.
   One-shot mode takes two readings 500 ms apart (`oneShotSampleInterval`,
-  `cmd/sysmon/snapshot.go`) and prints the second. A rate that could not be
-  measured prints `-`, never `0`. The second reading also waits for the
+  `cmd/sysmon/snapshot.go`) and prints the second. A core's CPU usage that could
+  not be measured prints `-`, never `0`; disk I/O and container CPU
+  and I/O rates have no such mark and print 0 in the first `--refresh` frame. The second reading also waits for the
   drive-slot poll the first one started (`WaitDriveSlots`, bounded at two
   minutes), so it carries the drive bays.
+- `images` is the exception: between its two readings it waits for the runtime's
+  disk-usage query instead (`WaitForRuntimeDiskUsage`), and the whole command is
+  bounded at 90 seconds (`imagesTimeout`, `cmd/sysmon/cmd_images.go`).
 - `--refresh` builds one `SystemCollector` with tiering off, so every frame is
-  re-read, and sleeps for the interval minus the work done, until `SIGINT`.
+  re-read except the drive bays and the runtime's disk usage, and sleeps for the interval minus the work done, until `SIGINT`.
 - The first write error is remembered by `errWriter` and returned once at the
   end of the render, so `sysmon storage > file` on a full disk exits 1.
 - `serve` installs its `SIGINT`/`SIGTERM` handler before starting anything or
@@ -43,6 +47,11 @@ helpers are `FormatBytes` and `FormatPercent` (`format.go`), and
 |---|---|
 | Any command returns an error | `main` prints `Error: <message>` to stderr and exits 1 |
 | Log file cannot be closed | The same report, exit 1, even if the command succeeded |
+| `--log-level` or `--log-format` has an unknown value | `types.InvalidLogLevelError` or `types.InvalidLogFormatError`, before the command runs |
+| `--index` names a device that is not there | The command's own type, such as `types.CPUIndexNotFoundError` |
+| `images --sort` has an unknown key | `types.InvalidSortKeyError` |
+| The runtime's disk-usage query fails | `images` returns it as a `types.CollectorError` |
+| `healthcheck` does not get a `200` | `HealthcheckError` |
 | `serve --interval` ≤ 0 | `types.InvalidIntervalError` |
 | `serve --interval` or `server.interval_ms` from 1 to 499 | `config.IntervalBelowFloorError` |
 | `serve` config or TLS pair unusable | The error from the config manager / `server.NewWithConfig` (`types.TLSConfigError`) |
@@ -65,8 +74,8 @@ settings is flag, then `SYSMON_*` environment, then the YAML file
 - `pkg/cli` is tested against fixture snapshots with no hardware
   (`renderer_test.go`, `virt_renderer_test.go`, `format_test.go`,
   `errwriter_test.go`).
-- `cmd/sysmon/*_test.go` drive each command through Cobra with a fake
-  collector; the `gui_stub`/`tray_stub` files have their own tests for the
+- `cmd/sysmon/*_test.go` drive the commands with a synthetic snapshot in
+  place of the collector; the `gui_stub`/`tray_stub` files have their own tests for the
   non-desktop build.
 - `make test-cli` and `make test-cmd-sysmon` run one package each;
   `make integration-test-cli` and `make integration-test-cmd-sysmon` run the
