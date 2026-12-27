@@ -94,8 +94,26 @@ TARGET_GLIBC="$TARGET_FACTS"
 # What matters is not the build host's glibc but the highest symbol version the
 # binary actually references, which is usually far lower.
 step "checking glibc compatibility"
-NEED_GLIBC="$(objdump -T "$REPO_ROOT/$BINARY" 2>/dev/null |
-	grep -oE 'GLIBC_[0-9]+\.[0-9]+' | sed 's/GLIBC_//' | sort -V | tail -1)"
+command -v objdump >/dev/null ||
+	fail "objdump is not installed on this host, so the glibc version that
+    $BINARY needs cannot be read. Install the binutils package here and
+    deploy again."
+
+# objdump exits 1 on a statically linked binary too, saying that it is not a
+# dynamic object. That is an answer; any other failure is not, and must not
+# pass for one.
+if ! DYNAMIC_SYMBOLS="$(LC_ALL=C objdump -T "$REPO_ROOT/$BINARY" 2>&1)"; then
+	case "$DYNAMIC_SYMBOLS" in
+	*": not a dynamic object"*) DYNAMIC_SYMBOLS="" ;;
+	*) fail "objdump could not read $BINARY, so the glibc version it needs is unknown:
+    $DYNAMIC_SYMBOLS" ;;
+	esac
+fi
+
+# grep exits 1 when nothing matches, which pipefail would turn into a silent
+# exit here instead of the note below.
+NEED_GLIBC="$(printf '%s\n' "$DYNAMIC_SYMBOLS" |
+	{ grep -oE 'GLIBC_[0-9]+\.[0-9]+' || true; } | sed 's/GLIBC_//' | sort -V | tail -1)"
 
 if [ -z "$NEED_GLIBC" ]; then
 	note "binary references no versioned glibc symbols (statically linked?)"
