@@ -6,8 +6,8 @@
 
 Real-time Linux system monitor for workstations, servers and fleets of them,
 with a desktop GUI, web dashboard, CLI, system tray, and Cinnamon panel applet —
-from a single Go codebase. Everything is read from the kernel: `/proc`, `/sys`,
-cgroups and ioctls. There is no agent and no database, the configuration file is
+from a single Go codebase. Host metrics are read from the kernel: `/proc`, `/sys`,
+cgroups and ioctls. NVIDIA detail comes from NVML. There is no agent and no database, the configuration file is
 optional, and the web dashboard is embedded in the binary, so deploying it is
 copying one file.
 
@@ -176,7 +176,8 @@ Or by hand:
 
 At **run time** the desktop binary needs the non-`-dev` equivalents
 (`libgtk-3-0`, `libwebkit2gtk-4.1-0`, `libsoup-3.0-0`, `libglib2.0-0`).
-`sysmon doctor` names anything missing along with the command that installs it.
+`sysmon-server doctor` names anything missing along with the command that
+installs it; `sysmon` itself cannot start without them.
 
 The `webkit2_41` build tag selects WebKit2GTK 4.1. Disable the tray with
 `make build WITH_SYSTRAY=0`.
@@ -259,8 +260,9 @@ sysmon-server serve --log-file /var/log/sysmon/server.log --log-format json
 
 ## Privileges
 
-sysmon runs unprivileged and degrades gracefully. `sysmon doctor` reports what
-is unavailable and why:
+sysmon runs unprivileged and degrades gracefully. `sysmon doctor` checks disk
+health, memory modules, cgroups and the runtime socket, and gives a fix where
+there is one. What each feature needs:
 
 | Feature | Requirement |
 |---|---|
@@ -268,10 +270,12 @@ is unavailable and why:
 | NVMe health, and drives behind a MegaRAID controller | root, or `CAP_SYS_ADMIN` and `CAP_DAC_OVERRIDE` |
 | DIMM detail from SMBIOS | root, or `CAP_DAC_OVERRIDE` |
 | Drive-bay health | a BMC Redfish account (`bmc.redfish_url`), or read access to `/dev/ipmi0` |
+| CPU package power (RAPL) | root, or `CAP_DAC_OVERRIDE`: the kernel makes the energy counter readable by root only |
+| I/O rates of processes owned by other users | root (their `/proc/<pid>/io` is not readable otherwise) |
 | NPU clients owned by other users | root (their `/proc/<pid>/fd` links are not readable otherwise) |
 | Container image inventory | read access to the runtime's API socket: the `docker` group for Docker; Podman's socket is tried too |
 | Container metrics | cgroup v2 (no privileges) |
-| VM metrics | none |
+| VM metrics | none, unless `/proc` is mounted `hidepid` |
 
 ---
 
@@ -324,6 +328,7 @@ supervise it ([docs/server/user.md](docs/server/user.md#deployment)).
 | [Delta streaming](docs/server/architecture.md#delta-streaming) | Sending only what changed between snapshots |
 | [Deployment](docs/server/user.md#deployment) | Build prerequisites, the bare binary, reverse proxies |
 | [docs/deployment/user.md](docs/deployment/user.md) | `make deploy` to a remote host as a systemd service |
+| [docs/release-pipeline/user.md](docs/release-pipeline/user.md) | Cutting a release |
 | [Containers](docs/server/user.md#containers) | Docker and Kubernetes, and the privileges each metric needs |
 | [docs/gui/architecture.md](docs/gui/architecture.md) | Frontend structure and table conventions |
 | [docs/types/](docs/types/) | Shared data structures and error types |
@@ -351,8 +356,8 @@ make coverage-collector   # one package's coverage; every package has coverage-<
 
 `make ci` runs the same Makefile targets as the GitHub workflow. The workflow
 also checks that commits are signed and builds and scans the container image. A
-pull request runs the PR tier only. A push to `main`, a manual run, or a pull
-request opened with the `ci:full` label runs the rest
+pull request and the merge queue run the PR tier only. A push to `main`, a manual
+run, or a pull request that carries the `ci:full` label runs the rest
 ([CI tiers](docs/testing/architecture.md#ci-tiers)).
 
 Analysis tool versions are pinned once, at the top of the `Makefile`
