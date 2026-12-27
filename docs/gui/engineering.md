@@ -21,13 +21,15 @@ listed in [api.md](api.md). Other pieces:
 
 ## Invariants
 
-- GUI code compiles only under the `desktop` tag; the server build links no GTK
-  or WebKit.
+- Code that touches Wails compiles only under the `desktop` tag, and the tray
+  only with `systray` as well; the server build links no GTK or WebKit.
 - `SetInterval` retunes the running monitor in place and never replaces it, so
   retuning does not discard accumulated readings.
 - Closing the window hides it while the tray is running (`trayRunning()`), and
-  quits otherwise.
-- `OnShutdown` stops the tray before the binding stops the monitor.
+  quits otherwise. Wails asks `OnBeforeClose` on `Quit` too, so the tray's
+  **Quit** also hides the window.
+- `OnShutdown` stops the tray before the binding stops the stream and the
+  monitor.
 - `Resync` cancels the current stream, waits for it to exit, then starts a new
   one; the call returns immediately.
 - The frontend and the server share one bundle. `dist/` is committed;
@@ -43,7 +45,7 @@ listed in [api.md](api.md). Other pieces:
 |---|---|
 | `types.GUIUnavailableError` | `launchGUI` in a non-desktop build; the root command falls back to `overview` |
 | `types.InvalidIntervalError` | `MonitorBinding.SetInterval` with `ms <= 0` |
-| Frame refused by the schema | A browser console warning names the path (`networks[3].flags: expected array, got string`) and the stream is reopened. On the event stream, a systematic refusal becomes a console error that names a mismatch between the page and the server |
+| Frame refused by the schema | The stream is reopened. The desktop window logs each refusal as a console warning that names the path (`networks[3].flags: expected array, got string`). On the event stream the first three in a row are not logged; each further one is a console error that names the path and a mismatch between the page and the server |
 
 ## Configuration
 

@@ -24,7 +24,7 @@ Build and dev targets:
 | `make deps` | Installs the GTK/WebKit build dependencies |
 
 In `cmd/sysmon/frontend`: `npm run dev` (Vite), `npm run build`, `npm run check`,
-`npm run test:e2e`.
+`npm run check:tests`, `npm run check:node`, `npm run test:e2e`.
 
 ```bash
 make build-desktop && bin/sysmon --no-tray
