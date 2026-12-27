@@ -49,7 +49,8 @@ names its replacement.
 
 **A zero or negative interval, timeout or batch size takes its default**, and
 the settings view then shows its source as `default`. An empty `server.addr`
-does the same. A `server.interval_ms` from 1 to 499 is an error.
+does the same. A `server.interval_ms` from 1 to 499 is an error. `--interval`
+at 0 or below is an error too.
 
 ### Every key
 
