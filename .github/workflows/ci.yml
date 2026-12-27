@@ -13,7 +13,7 @@ on:
     types: [checks_requested]
   workflow_dispatch:
 
-# Two tiers (#267, handbook ci-standard.md §8, docs/testing/ci-tiers.md). The
+# Two tiers (#267, handbook ci-standard.md §8, docs/testing/architecture.md#ci-tiers). The
 # PR tier -- lint, build, bundle currency and the unit suite under -race --
 # runs on every event. The full tier adds security analysis, FIPS,
 # integration, browser, desktop extension and container image jobs, and runs
@@ -256,7 +256,7 @@ jobs:
           go test ./pkg/... ./cmd/... -coverprofile=coverage.out -covermode=atomic
           go tool cover -func=coverage.out | tail -20
 
-      # A failure's diagnostics (#225). docs/testing/ci-artifacts.md says
+      # A failure's diagnostics (#225). docs/testing/architecture.md#ci-artifacts says
       # where to download it.
       - uses: actions/upload-artifact@v7.0.2
         if: failure()
@@ -265,7 +265,7 @@ jobs:
           path: test-logs/
           retention-days: 7
 
-      # A passing run's output (#225, docs/testing/ci-artifacts.md).
+      # A passing run's output (#225, docs/testing/architecture.md#ci-artifacts).
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: coverage
@@ -331,7 +331,7 @@ jobs:
           ./bin/sysmon-server version
           ./bin/sysmon-server doctor || true
 
-      # A passing run's output (#225, docs/testing/ci-artifacts.md).
+      # A passing run's output (#225, docs/testing/architecture.md#ci-artifacts).
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: binaries
@@ -359,7 +359,7 @@ jobs:
       - name: Build and unit-test in FIPS mode
         run: make test-fips
 
-      # A failure's diagnostics (#225). docs/testing/ci-artifacts.md says
+      # A failure's diagnostics (#225). docs/testing/architecture.md#ci-artifacts says
       # where to download it.
       - uses: actions/upload-artifact@v7.0.2
         if: failure()
@@ -393,7 +393,7 @@ jobs:
       - name: Run integration tests
         run: make integration-test
 
-      # A failure's diagnostics (#225). docs/testing/ci-artifacts.md says
+      # A failure's diagnostics (#225). docs/testing/architecture.md#ci-artifacts says
       # where to download it.
       - uses: actions/upload-artifact@v7.0.2
         if: failure()
@@ -438,7 +438,7 @@ jobs:
 
       # test-results/ holds each failed test's screenshot, error-context.md and
       # retry trace (playwright.config.ts).
-      # A failure's diagnostics (#225). docs/testing/ci-artifacts.md says
+      # A failure's diagnostics (#225). docs/testing/architecture.md#ci-artifacts says
       # where to download it.
       - uses: actions/upload-artifact@v7.0.2
         if: failure()
