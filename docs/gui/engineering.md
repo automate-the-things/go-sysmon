@@ -1,6 +1,6 @@
 # GUI — implementation contract
 
-> **Status: NORMATIVE** · Scope: `cmd/sysmon/gui_*.go`, `bindings.go`, `emit_*.go`, `tray_*.go`, `cmd/sysmon/frontend/` · Last verified: 2026-12-23
+> **Status: NORMATIVE** · Scope: `cmd/sysmon/gui_*.go`, `bindings.go`, `emit_*.go`, `tray_*.go`, `window_*.go`, `cmd/sysmon/frontend/` · Last verified: 2026-12-23
 > Conflicts with this document are defects. Fix them here first.
 
 Design, lifecycle, asset embedding and frame validation are in
@@ -26,8 +26,10 @@ listed in [api.md](api.md). Other pieces:
 - `SetInterval` retunes the running monitor in place and never replaces it, so
   retuning does not discard accumulated readings.
 - Closing the window hides it while the tray is running (`trayRunning()`), and
-  quits otherwise. Wails asks `OnBeforeClose` on `Quit` too, so the tray's
-  **Quit** also hides the window.
+  quits otherwise. The tray's **Quit** always ends the application. Wails asks
+  `OnBeforeClose` on `Quit` too, so `windowControl` (`window_desktop.go`)
+  records the request before it calls `Quit`, and the hook then lets the close
+  through.
 - `OnShutdown` stops the tray before the binding stops the stream and the
   monitor.
 - `Resync` cancels the current stream, waits for it to exit, then starts a new
@@ -55,7 +57,8 @@ polls at `defaultInterval` until the dropdown changes it.
 ## Test strategy
 
 - Go: `bindings_test.go`, `gui_stub_test.go`, `tray_stub_test.go`,
-  `tray_desktop_test.go` (`make test-cmd-sysmon`, which runs every build shape).
+  `tray_desktop_test.go`, `window_desktop_test.go` (`make test-cmd-sysmon`,
+  which runs every build shape).
 - Frontend: `svelte-check` (`npm run check` in `cmd/sysmon/frontend`) and
   Playwright specs (`npm run test:e2e`, `make test-e2e`) against a real browser,
   including `tests/csp.spec.ts`.

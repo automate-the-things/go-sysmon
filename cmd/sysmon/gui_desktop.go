@@ -34,6 +34,13 @@ func launchGUI() error {
 	// tray callbacks can reference it.
 	var wailsCtx context.Context
 
+	window := &windowControl{
+		trayRunning: trayRunning,
+		show:        func() { wailsruntime.WindowShow(wailsCtx) },
+		hide:        func() { wailsruntime.WindowHide(wailsCtx) },
+		quit:        func() { wailsruntime.Quit(wailsCtx) },
+	}
+
 	app := &options.App{
 		Title:  "System Monitor",
 		Width:  1400,
@@ -46,11 +53,7 @@ func launchGUI() error {
 			binding.startup(ctx)
 
 			if !noTray {
-				startSystray(
-					mon,
-					func() { wailsruntime.WindowShow(wailsCtx) },
-					func() { wailsruntime.Quit(wailsCtx) },
-				)
+				startSystray(mon, window.open, window.requestQuit)
 			}
 		},
 		OnShutdown: func(ctx context.Context) {
@@ -59,15 +62,11 @@ func launchGUI() error {
 		},
 		// When the tray is running, closing the window hides it instead of
 		// terminating the application so that the user can reopen it from
-		// the tray. Asked of the tray itself rather than of --no-tray: a
-		// build without the systray tag has no tray to reopen the window
-		// from, whatever the flag says.
-		OnBeforeClose: func(ctx context.Context) (prevent bool) {
-			if trayRunning() {
-				wailsruntime.WindowHide(ctx)
-				return true
-			}
-			return false
+		// the tray; the tray's Quit still terminates it. Asked of the tray
+		// itself rather than of --no-tray: a build without the systray tag
+		// has no tray to reopen the window from, whatever the flag says.
+		OnBeforeClose: func(context.Context) (prevent bool) {
+			return window.beforeClose()
 		},
 		Bind: []interface{}{
 			binding,

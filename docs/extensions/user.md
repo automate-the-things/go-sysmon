@@ -127,6 +127,7 @@ Below the load are **Open Monitor**, which brings the window back, and
 ### Closing the window
 
 With the tray running, closing the window hides it and the tray keeps updating.
+**Quit** in the tray menu ends the app, whether the window is shown or hidden.
 Without the tray, closing the window quits the app.
 
 ### Turn it off

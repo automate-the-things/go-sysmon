@@ -116,7 +116,9 @@ out.
 2. It subscribes to the monitor.
 3. Each snapshot triggers `trayMenu.update`, which rewrites the title of every
    reading and adds an item for each GPU the first time it is reported.
-4. "Open Monitor" calls the Wails `WindowShow`; "Quit" calls the Wails `Quit`.
+4. "Open Monitor" calls the Wails `WindowShow`. "Quit" records that the user
+   asked to quit, then calls the Wails `Quit`, so the close hook ends the
+   application instead of hiding the window.
 5. On shutdown, `stopSystray` calls `systray.Quit()`.
 
 The menu text uses the CLI's own formatters (`cli.FormatBytes`,
