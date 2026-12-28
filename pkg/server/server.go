@@ -28,6 +28,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/jeremyhahn/go-sysmon/internal/tlsconf"
 	"github.com/jeremyhahn/go-sysmon/pkg/config"
 	"github.com/jeremyhahn/go-sysmon/pkg/fleet"
 	"github.com/jeremyhahn/go-sysmon/pkg/monitor"
@@ -73,6 +74,10 @@ var allowedIntervals = config.AllowedIntervalMs
 // exists, so the dynamic hook fires per handshake rather than per request.
 // GetConfigForClient receives the ClientHelloInfo, which carries the SNI
 // server name, offered ALPN protocols, cipher suites and the client address.
+//
+// Every connection is TLS 1.3, whichever case applies. A MinVersion in a
+// supplied configuration is raised to it, and a MaxVersion below it is refused.
+// A configuration that asks for a client certificate resumes no session.
 type TLS struct {
 	// CertFile and KeyFile are paths to a PEM certificate and private key.
 	// Both must be set together.
@@ -81,20 +86,23 @@ type TLS struct {
 
 	// Config is a caller-supplied base configuration. It is cloned before use,
 	// so the caller's value is never mutated. Certificates loaded from
-	// CertFile and KeyFile are appended to the clone.
+	// CertFile and KeyFile are appended to the clone. New refuses one whose
+	// MaxVersion is below TLS 1.3 with a *types.TLSConfigError.
 	Config *tls.Config
 
 	// GetConfigForClient resolves the configuration for each incoming
 	// handshake. A non-nil return value replaces the base configuration for
 	// that connection entirely, so it must carry its own certificates. To keep
 	// HTTP/2 available, the returned config's NextProtos should include "h2"
-	// and "http/1.1".
+	// and "http/1.1". The returned value is copied, never mutated, and one
+	// whose MaxVersion is below TLS 1.3 fails the handshake. A client that does
+	// not offer TLS 1.3 is refused before the hook is called.
 	GetConfigForClient func(*tls.ClientHelloInfo) (*tls.Config, error)
 }
 
 // buildConfig resolves t into a *tls.Config ready to hand to http.Server.
-// It returns a TLSConfigError when no certificate source is configured or a
-// key pair fails to load.
+// It returns a TLSConfigError when no certificate source is configured, a key
+// pair fails to load, or Config caps the version below TLS 1.3.
 func (t *TLS) buildConfig() (*tls.Config, error) {
 	if (t.CertFile == "") != (t.KeyFile == "") {
 		return nil, &types.TLSConfigError{
@@ -102,13 +110,7 @@ func (t *TLS) buildConfig() (*tls.Config, error) {
 		}
 	}
 
-	var cfg *tls.Config
-	if t.Config != nil {
-		cfg = t.Config.Clone()
-	} else {
-		cfg = &tls.Config{}
-	}
-
+	opts := tlsconf.ServerOptions{Config: t.Config, GetConfigForClient: t.GetConfigForClient}
 	if t.CertFile != "" {
 		cert, err := tls.LoadX509KeyPair(t.CertFile, t.KeyFile)
 		if err != nil {
@@ -117,27 +119,28 @@ func (t *TLS) buildConfig() (*tls.Config, error) {
 				Cause:   err,
 			}
 		}
-		cfg.Certificates = append(cfg.Certificates, cert)
-	}
-
-	if t.GetConfigForClient != nil {
-		cfg.GetConfigForClient = t.GetConfigForClient
+		opts.Certificates = []tls.Certificate{cert}
 	}
 
 	// A config with no way to produce a certificate fails at handshake time
 	// with an opaque error. Catching it at construction points at the real
 	// mistake instead.
-	if len(cfg.Certificates) == 0 && cfg.GetCertificate == nil && cfg.GetConfigForClient == nil {
+	if !t.hasCertificateSource() {
 		return nil, &types.TLSConfigError{
 			Message: "no certificate source: set CertFile and KeyFile, or supply Config or GetConfigForClient",
 		}
 	}
 
-	if cfg.MinVersion == 0 {
-		cfg.MinVersion = tls.VersionTLS12
-	}
+	return tlsconf.Server(opts)
+}
 
-	return cfg, nil
+// hasCertificateSource reports whether t has any way to produce a certificate.
+func (t *TLS) hasCertificateSource() bool {
+	if t.CertFile != "" || t.GetConfigForClient != nil {
+		return true
+	}
+	c := t.Config
+	return c != nil && (len(c.Certificates) > 0 || c.GetCertificate != nil || c.GetConfigForClient != nil)
 }
 
 // Config carries everything needed to construct a Server. It is the entry

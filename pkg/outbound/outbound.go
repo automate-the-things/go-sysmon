@@ -17,6 +17,8 @@ import (
 	"fmt"
 	"net/http"
 	"time"
+
+	"github.com/jeremyhahn/go-sysmon/internal/tlsconf"
 )
 
 // maxRedirects caps a redirect chain. Supplying CheckRedirect replaces the
@@ -30,8 +32,28 @@ const maxRedirects = 5
 // A zero timeout means the caller bounds requests itself, with a context
 // deadline per request — which is what every caller here does, because it lets
 // the timeout be reconfigured without discarding the connection pool.
+//
+// An https endpoint is reached at TLS 1.3 or not at all; see Transport. The
+// client has a connection pool of its own.
 func NewClient(timeout time.Duration) *http.Client {
-	return &http.Client{Timeout: timeout, CheckRedirect: Check}
+	return &http.Client{Timeout: timeout, CheckRedirect: Check, Transport: NewTransport(nil, nil)}
+}
+
+// NewSelfClient returns a client for a command that dials this host's own
+// listener to ask whether it answers.
+//
+// The certificate is not verified. The question is whether the process answers,
+// not who it is, and the deployed certificate is routinely self-signed or
+// issued for a name that is not the bind address, so verification would fail a
+// liveness check for reasons that have nothing to do with liveness.
+//
+// It uses no proxy, and no connection twice: a pooled one would let a later
+// request succeed on a socket accepted before the listener stalled.
+func NewSelfClient() *http.Client {
+	return &http.Client{CheckRedirect: Check, Transport: NewTransport(&http.Transport{
+		TLSClientConfig:   tlsconf.Client(tlsconf.ClientOptions{InsecureSkipVerify: true}),
+		DisableKeepAlives: true,
+	}, nil)}
 }
 
 // Check is the redirect policy, exported so a caller that must build its own

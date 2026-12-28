@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"crypto/tls"
 	"errors"
 	"io"
 	"io/fs"
@@ -377,28 +376,9 @@ func watchdogFor(srv *server.Server, mon *monitor.Monitor, n *sdnotify.Notifier)
 // that still crosses accept, the mux and a response write; it deliberately does
 // not collect anything, because collection is the other signal's job.
 func selfRequest(srv *server.Server) watchdog.Probe {
-	client := &http.Client{
-		Transport: &http.Transport{
-			// Talking to our own socket, at the address our own listener is
-			// bound to, which nothing else can bind while we hold it. The
-			// question this probe asks is whether this process answers, not
-			// who it is -- and the deployed certificate is routinely
-			// self-signed or issued for a name that is not the bind address,
-			// so verification would fail a liveness check for reasons that
-			// have nothing to do with liveness.
-			//
-			// Annotated for gosec rather than suppressed for the linter alone:
-			// the standalone scanner does not read nolint directives, so one here
-			// silences `make lint` and leaves CI failing, which is the worst of
-			// both -- a suppression that hides the finding from the developer
-			// and not from the gate.
-			// #nosec G402 -- self-dial to our own listener; identity is not the question
-			TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
-			// One connection, never pooled: a pooled connection would let a
-			// later probe succeed on a socket accepted before the stall began.
-			DisableKeepAlives: true,
-		},
-	}
+	// Nothing else can bind the address while this process holds it, so there is
+	// nobody to authenticate.
+	client := outbound.NewSelfClient()
 
 	return func(ctx context.Context) error {
 		addr := srv.Addr()
