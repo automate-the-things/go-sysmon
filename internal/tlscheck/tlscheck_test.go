@@ -148,16 +148,15 @@ func TestCheck_AcceptsWhatFollowsTheRules(t *testing.T) {
 	c.SessionTicketsDisabled = true
 	return &tls.Config{MinVersion: tls.VersionTLS13}
 }`},
-		"a literal held by a name, tickets disabled on the name": {"internal/tlsconf/p.go", tlsHeader + `func f() *tls.Config {
-	c := &tls.Config{ClientAuth: tls.RequireAnyClientCert}
-	c.SessionTicketsDisabled = true
-	return c
+		"both fields on a held name, tickets first": {"internal/tlsconf/p.go", tlsHeader + `func f(s struct{ c *tls.Config }, auth tls.ClientAuthType) {
+	switch {
+	case auth != 0:
+		s.c.SessionTicketsDisabled = true
+		s.c.ClientAuth = auth
+	}
 }`},
-		"a name, tickets disabled in its literal": {"internal/tlsconf/p.go", tlsHeader + `func f() *tls.Config {
-	var c = &tls.Config{SessionTicketsDisabled: true}
-	c.ClientAuth = tls.RequireAnyClientCert
-	return c
-}`},
+		"both fields in one statement":                  {"internal/tlsconf/p.go", tlsHeader + "func f(c *tls.Config) { c.ClientAuth, c.SessionTicketsDisabled = tls.RequireAnyClientCert, true }"},
+		"a literal in a function with tickets disabled": {"internal/tlsconf/p.go", tlsHeader + "func f() any { return &tls.Config{SessionTicketsDisabled: true, ClientAuth: tls.RequireAnyClientCert} }"},
 		"a package-level literal with tickets disabled": {"internal/tlsconf/p.go", tlsHeader + "var c = &tls.Config{ClientAuth: tls.RequireAnyClientCert, SessionTicketsDisabled: true}"},
 		"no client certificate, tickets left on":        {"internal/tlsconf/p.go", tlsHeader + "func f(c *tls.Config) { c.ClientAuth = tls.NoClientCert }"},
 		"a configuration passed along":                  {"p/p.go", tlsHeader + "type s struct{ c *tls.Config }\nfunc f(c *tls.Config) *tls.Config { return c }"},
@@ -175,6 +174,52 @@ func TestCheck_AcceptsWhatFollowsTheRules(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			if got := broken(t, tt.file, tt.body+"\n"); got != nil {
 				t.Errorf("violations = %q, want none", got)
+			}
+		})
+	}
+}
+
+// A configuration that asks for client certificates is never covered by what
+// disables session tickets on another one, however alike the names.
+func TestCheck_TicketsDisabledElsewhereCoverNothing(t *testing.T) {
+	const ask, disable = "c.ClientAuth = tls.RequireAnyClientCert", "c.SessionTicketsDisabled = true"
+	tests := map[string]string{ // each asks for certificates on its first line
+		"a name that shadows the literal's": `c := &tls.Config{ClientAuth: tls.RequireAnyClientCert}
+	{
+		c := &tls.Config{}
+		c.SessionTicketsDisabled = true
+	}`,
+		"a name given another configuration": `c := &tls.Config{ClientAuth: tls.RequireAnyClientCert}
+	c = &tls.Config{}
+	c.SessionTicketsDisabled = true`,
+		"one branch only": `c := &tls.Config{ClientAuth: tls.RequireAnyClientCert}
+	if ok {
+		c.SessionTicketsDisabled = true
+	}`,
+		"a held literal, disabled on the name": `c := &tls.Config{ClientAuth: tls.RequireAnyClientCert}
+	c.SessionTicketsDisabled = true`,
+		"set, then shadowed":                   ask + "\n{\nc := d\n" + disable + "\n}",
+		"set, then given another":              ask + "\nc = d\n" + disable,
+		"set, then disabled in one branch":     ask + "\nif ok {\n" + disable + "\n}",
+		"set, then left before it is disabled": ask + "\nif ok {\nreturn\n}\n" + disable,
+		"set, then the embedded one replaced":  "s.ClientAuth = tls.RequireAnyClientCert\ns.Config = d\ns.SessionTicketsDisabled = true",
+		"replaced in the same statement":       "c.ClientAuth, c = tls.RequireAnyClientCert, d\n" + disable,
+		"set together with another variable":   "c, d.ClientAuth = d, tls.RequireAnyClientCert\nd.SessionTicketsDisabled = true",
+		"two asked, one disabled":              "c.ClientAuth, d.ClientAuth = tls.RequireAnyClientCert, tls.RequireAnyClientCert\n" + disable,
+		"a call that may replace it":           "c.ClientAuth = swap(&c)\n" + disable,
+		"one of a call's results":              "c.ClientAuth, ok = both()\n" + disable,
+		"a name found by a call":               "get().ClientAuth = tls.RequireAnyClientCert\nget().SessionTicketsDisabled = true",
+		"set in an if's own statement":         "if " + ask + "; ok {\n" + disable + "\n}",
+		"counted up":                           "c.ClientAuth++",
+		"bound by its address":                 "bind(&c.ClientAuth)",
+		"set by a loop":                        "for _, c.ClientAuth = range all {\n}",
+	}
+	for name, body := range tests {
+		t.Run(name, func(t *testing.T) {
+			want := []string{"4 " + string(RuleResumption)}
+			body = tlsHeader + "func f(c, d *tls.Config, s holder, ok bool) { " + body + "\n}\n"
+			if got := broken(t, "internal/tlsconf/p.go", body); !slices.Equal(got, want) {
+				t.Errorf("violations = %q, want %q", got, want)
 			}
 		})
 	}
