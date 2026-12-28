@@ -61,7 +61,7 @@ A key's environment variable is `SYSMON_` plus the key in capitals with `.` as
 |---|---|---|---|
 | `server.addr` | `:8080` | no | Listen address. |
 | `server.interval_ms` | `1000` | yes | Collection interval, at least 500. |
-| `server.tls_cert`, `server.tls_key` | — | no | PEM certificate and key; together they enable HTTPS. |
+| `server.tls_cert`, `server.tls_key` | — | no | PEM certificate and key; together they enable HTTPS, at TLS 1.3 only. |
 | `server.trusted_proxies` | — | no | CIDR prefixes of the proxies in front of the node. |
 | `server.watch` | `false` | no | Reload when the file changes on disk. |
 | `alerts.*` | [per rule](../alerts/user.md#rules) | yes | Alert thresholds. |
@@ -71,7 +71,7 @@ A key's environment variable is `SYSMON_` plus the key in capitals with `.` as
 | `fleet.poll_interval_ms` | `10000` | yes | Wait between peer refreshes. 1 to 999 runs as 1000. |
 | `fleet.timeout_ms` | `3000` | yes | Timeout for one peer request. |
 | `fleet.headroom_target` | `0.8` | yes | [Headroom](../fleet/architecture.md#capacity-and-headroom) target, in (0, 1]. |
-| `fleet.tls.ca_file` | — | no | PEM bundle that verifies `https` peers. |
+| `fleet.tls.ca_file` | — | no | PEM bundle that verifies `https` peers. Every such peer must speak TLS 1.3. |
 | `fleet.tls.cert_file`, `fleet.tls.key_file` | — | no | Client certificate and key; both or neither. |
 | `fleet.tls.insecure_skip_verify` | `false` | no | Accept any peer certificate. |
 | `fleet.tls.require_tls` | `false` | yes | Refuse `http` peers. |

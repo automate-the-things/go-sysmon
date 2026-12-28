@@ -56,6 +56,7 @@ Runs as infrastructure and aggregates a fleet of hosts.
 - **project-docs** — roadmap lists the RC milestone — [v0.3.0-rc.1](../../releases/tag/v0.3.0-rc.1) — done
 - **project-docs** — the project carries docs/SPEC.md, an agreeing ROADMAP.md and a feature folder per feature — [#109](../../issues/109) — done
 - **docs-match-main** — the SPEC, feature folders, README, API and SDK reference and operator guides describe what main does today — [#154](../../issues/154) — done
+- **tls13-only** — every connection the monitor accepts or makes is TLS 1.3, with no setting that lowers it — [#181](../../issues/181) — done
 
 ## Now
 
@@ -64,7 +65,6 @@ Runs as infrastructure and aggregates a fleet of hosts.
 ## Later
 
 - **service-checks** — service checks as scoped in the issue — [#135](../../issues/135) — open
-- **tls13-only** — every connection the monitor accepts or makes is TLS 1.3, with no setting that lowers it — [#181](../../issues/181) — open
 - **release-signing** — one signed release statement over every asset and image; deferred, off the RC milestone — [#152](../../issues/152) — open
 - **sbom** — signed CycloneDX SBOM per released artifact; licence check on every PR against an allowlist — [#149](../../issues/149) — open
 

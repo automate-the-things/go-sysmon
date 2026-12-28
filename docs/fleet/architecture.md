@@ -598,7 +598,8 @@ that answered; plain HTTP does not.
 
 **The URL scheme decides the transport. There is no negotiation and no
 downgrade.** A peer with an `http://` URL is polled in the clear; a peer with an
-`https://` URL is polled over TLS with its certificate verified.
+`https://` URL is polled over TLS 1.3 with its certificate verified. A peer that
+speaks TLS 1.2 at most is refused, and no setting accepts it.
 
 ```yaml
 fleet:
@@ -647,7 +648,9 @@ that caused it, and the rest of the fleet is unaffected:
 | `https://` | HTTP | Handshake fails. Peer marked unreachable; last good summary kept and badged stale. |
 | `http://` | HTTPS | Request fails. Same unreachable path. |
 | `https://` | HTTPS, certificate from an untrusted CA | Verification fails, peer unreachable. |
+| `https://` | HTTPS, TLS 1.2 at most | Refused. Peer unreachable; the error says it does not speak TLS 1.3. |
 | `https://`, peer requires a client certificate | this node has none configured | The **peer** refuses the handshake. Unreachable. |
+| `https://`, peer requires a client certificate | this node's is not one the peer asked for | This node ends the handshake rather than continue without it. Unreachable. |
 | `http://` with `require_tls: true` | anything | Refused before connecting, with an error naming the peer and both ways out. |
 
 A failing peer never takes the fleet view down. It is one unreachable card

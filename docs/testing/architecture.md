@@ -44,7 +44,7 @@ Two more are compiled but ship nothing:
 | Target | Shapes |
 |---|---|
 | `make vet` | all seven |
-| `make lint` | golangci-lint in all seven, plus `check-build-tags` |
+| `make lint` | golangci-lint in all seven, plus `check-build-tags` and `check-tls` |
 | `make test` | the five shipped shapes and `nomegaraid`, with `-race` |
 | `make test-fips` | `default` and `prometheus`, with `GOFIPS140=latest` and `GODEBUG=fips140=on` |
 | `make gosec` | all seven |
@@ -93,6 +93,45 @@ is not or the check could not run, and `2` for a bad command line.
 2. Put a test beside any file the tag selects, under the same constraint. A test
    file must carry the constraint of the code it tests: a test of shared code
    carries none, so every shape runs it.
+
+## TLS 1.3 only
+
+`make check-tls` (part of `make lint`) reads every Go file in the module,
+whatever its build tags, and fails on anything that could let a connection be
+made below TLS 1.3. It names the file and line:
+
+```
+tlscheck: every TLS connection is TLS 1.3, built by internal/tlsconf; see docs/testing/architecture.md#tls-13-only
+  pkg/collector/foo.go:12: tls.VersionTLS12 names a TLS version below 1.3
+```
+
+| Rule | What fails |
+|---|---|
+| Version | `tls.VersionTLS12` or older, anywhere |
+| Configuration | A `tls.Config`, or a `crypto/tls` call that dials or listens, outside `internal/tlsconf`; `ServeTLS` outside `pkg/server` |
+| Setting | A flag, key, environment variable, field, parameter, build tag or `//go:debug` line that selects a TLS version, and a `MinVersion` or `MaxVersion` set outside `internal/tlsconf` |
+| Groups | `CurvePreferences`, which would replace Go's hybrid post-quantum default |
+| Resumption | `ClientAuth` set in a function that does not also set `SessionTicketsDisabled: true`; session ticket keys and hooks |
+| Client | An `http.Client`, an `http.Transport` or one of the `net/http` defaults outside `pkg/outbound` |
+
+Test files, and everything under `test/`, answer only to the version rule. A
+test that needs an old version to prove it is refused says so:
+
+```go
+MaxVersion: tls.VersionTLS12, //tlscheck:allow the client the server must refuse
+```
+
+The annotation covers its own line and the next one, and must give a reason. One
+that covers nothing also fails. In production code it can excuse only the client
+rule, for a client that never speaks TLS or ships in no binary.
+
+The check reads names, not types. It does not see a version reached through a
+constant of another package, or a setting whose name does not mention TLS.
+
+The implementation is `internal/tlscheck`, run by `cmd/tlscheck`. Its one flag is
+`-root`, the module root, `.` by default. The command exits `0` when nothing is
+wrong, `1` when a rule is broken or the check could not run, and `2` for a bad
+command line.
 
 ## CI tiers
 
