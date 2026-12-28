@@ -134,6 +134,10 @@ func TestTLSClientCertificateError(t *testing.T) {
 	if !errors.Is(e, errSentinel) {
 		t.Error("errors.Is(TLSClientCertificateError, errSentinel) = false, want true")
 	}
+	unchecked := &types.TLSTransportError{Peer: "peer:443", Reason: "the transport is not an *http.Transport"}
+	if got, want := unchecked.Error(), "tls: nothing sent to peer:443: the transport is not an *http.Transport, so TLS 1.3 cannot be made certain"; got != want {
+		t.Errorf("TLSTransportError.Error() = %q, want %q", got, want)
+	}
 	empty := &types.TLSClientCertificateError{}
 	if got, want := empty.Error(), "tls: a client certificate is configured and none was chosen for the server's request"; got != want {
 		t.Errorf("Error() with no cause = %q, want %q", got, want)
