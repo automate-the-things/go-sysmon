@@ -11,9 +11,20 @@
   is refused with a `types.TLSConfigError`, and one whose `MinVersion` is lower
   is served at TLS 1.3. The same holds for each configuration
   `GetConfigForClient` returns (#181).
+- **Breaking for embedders: no https request leaves before TLS 1.3 is
+  certain.** A transport passed to `outbound.NewTransport` or installed with
+  `fleet.Poller.SetClient` that is not an `*http.Transport` now carries plain
+  http only. Every https request through it is refused unsent with a
+  `types.TLSTransportError`, where it used to be sent and only the answer
+  checked. Pass an `*http.Transport` instead. Its own `DialTLSContext` or
+  `DialTLS` is kept, and each connection it returns must be TLS 1.3 before a
+  request goes over it. A protocol registered on it is not carried over
+  (#181).
 - **A client certificate the peer did not ask for ends the connection.** The
   monitor used to go on without presenting any certificate. It now reports
-  `types.TLSClientCertificateError` (#181).
+  `types.TLSClientCertificateError`, and does the same when a
+  `GetClientCertificate` callback of the embedder's own chooses no certificate
+  while one is configured (#181).
 - **A server that checks client certificates resumes no session**, so a returning
   client shows its certificate again (#181).
 

@@ -534,7 +534,12 @@ configuration, and applies the same rules to a static certificate, to a caller's
   are left as they are. A caller's own `CurvePreferences` is kept.
 
 The connections the monitor makes follow the same rules; see
-[Clients](../fleet/engineering.md#pkgoutbound). `make check-tls` holds both in
+[Clients](../fleet/engineering.md#pkgoutbound). No https request leaves before
+TLS 1.3 is certain. An embedder's own transport, for example one installed with
+`Poller.SetClient`, must be an `*http.Transport`. Its own dialer is kept, and
+each connection it returns is checked before use. Any other `RoundTripper`
+carries plain http only, and refuses https with a `types.TLSTransportError`.
+That is a breaking change for embedders (#181). `make check-tls` holds both in
 place ([TLS 1.3 only](../testing/architecture.md#tls-13-only)).
 
 ## Static assets
