@@ -9,6 +9,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -165,22 +168,183 @@ func TestTransport_NamesTheProxy(t *testing.T) {
 
 // A dialer of the caller's own is out of the TLS configuration's reach, so the
 // answer is what gets checked.
-func TestTransport_RefusesAnAnswerOverALowerVersion(t *testing.T) {
-	srv := tlsServer(t, withoutTLS13)
-	custom := &http.Transport{DialTLSContext: func(_ context.Context, network, addr string) (net.Conn, error) {
+// counted starts a server that counts the requests its handler receives: an
+// https one speaking TLS 1.2 at most, or a plain http one.
+func counted(t *testing.T, secure bool) (*httptest.Server, *atomic.Int32) {
+	t.Helper()
+	var got atomic.Int32
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		got.Add(1)
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(srv.Close)
+	if !secure {
+		srv.Start()
+		return srv, &got
+	}
+	srv.TLS = &tls.Config{}
+	withoutTLS13(srv)
+	srv.StartTLS()
+	return srv, &got
+}
+
+// A dialer or a RoundTripper of the caller's own is out of the TLS
+// configuration's reach. No https request may leave through one before TLS 1.3
+// is certain: the connection a dialer returns is checked before use, and a
+// RoundTripper that cannot be looked into is refused outright.
+func TestTransport_SendsNothingBeforeTLS13IsCertain(t *testing.T) {
+	old, oldGot := counted(t, true)
+	plain, plainGot := counted(t, false)
+	dialTLS := func(_ context.Context, network, addr string) (net.Conn, error) {
 		return tls.Dial(network, addr, &tls.Config{InsecureSkipVerify: true})
-	}}
-	other := srv.Client().Transport
-	for name, rt := range map[string]http.RoundTripper{
-		"own dialer":         custom,
-		"other RoundTripper": roundTripper{other},
+	}
+	unfinished := func(_ context.Context, network, addr string) (net.Conn, error) {
+		conn, err := net.Dial(network, addr)
+		if err != nil {
+			return nil, err
+		}
+		return tls.Client(conn, &tls.Config{InsecureSkipVerify: true}), nil
+	}
+	plainDial := func(_ context.Context, network, addr string) (net.Conn, error) {
+		return net.Dial(network, addr)
+	}
+	failing := func(context.Context, string, string) (net.Conn, error) {
+		return nil, errors.New("no route")
+	}
+	plainAddr := plain.Listener.Addr().String()
+	for name, tc := range map[string]struct {
+		rt      http.RoundTripper
+		target  string
+		got     *atomic.Int32
+		version bool // a TLSVersionError rather than a TLSTransportError
+	}{
+		"own DialTLSContext":           {&http.Transport{DialTLSContext: dialTLS}, old.URL, oldGot, true},
+		"own DialTLS":                  {&http.Transport{DialTLS: func(n, a string) (net.Conn, error) { return dialTLS(t.Context(), n, a) }}, old.URL, oldGot, true},
+		"a handshake not yet made":     {&http.Transport{DialTLSContext: unfinished}, old.URL, oldGot, true},
+		"a connection without TLS":     {&http.Transport{DialTLSContext: plainDial}, "https://" + plainAddr, plainGot, false},
+		"another RoundTripper":         {roundTripper{old.Client().Transport}, old.URL, oldGot, false},
+		"a RoundTripper to plain":      {roundTripper{plainTransport{}}, "https://" + plainAddr, plainGot, false},
+		"tuned to a dialer of its own": {nil, old.URL, oldGot, true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := get(t, &http.Client{Transport: NewTransport(rt, nil)}, srv.URL)
-			wantVersionError(t, err, srv.Listener.Addr().String())
+			var tr *Transport
+			if tc.rt == nil {
+				tr = NewTransport(&http.Transport{}, func(h *http.Transport) { h.DialTLSContext = dialTLS })
+			} else {
+				tr = NewTransport(tc.rt, nil)
+			}
+			before := tc.got.Load()
+			_, err := get(t, &http.Client{Transport: tr}, tc.target)
+			peer := strings.TrimPrefix(tc.target, "https://")
+			if tc.version {
+				wantVersionError(t, err, peer)
+			} else {
+				var unchecked *types.TLSTransportError
+				if !errors.As(err, &unchecked) || unchecked.Peer != peer {
+					t.Errorf("error = %v, want a *types.TLSTransportError naming %s", err, peer)
+				}
+			}
+			if n := tc.got.Load() - before; n != 0 {
+				t.Errorf("the server's handler received %d requests, want none", n)
+			}
 		})
 	}
+
+	// A dialer's own failure is passed on as it is.
+	_, err := get(t, &http.Client{Transport: NewTransport(&http.Transport{DialTLSContext: failing}, nil)}, old.URL)
+	var unchecked *types.TLSTransportError
+	var version *types.TLSVersionError
+	if err == nil || errors.As(err, &unchecked) || errors.As(err, &version) {
+		t.Errorf("a failing dialer: error = %v, want its own error", err)
+	}
+
+	// Plain http goes through any of them, as before.
+	for name, rt := range map[string]http.RoundTripper{
+		"own dialer":           &http.Transport{DialTLSContext: dialTLS},
+		"another RoundTripper": roundTripper{plain.Client().Transport},
+	} {
+		if _, err := get(t, &http.Client{Transport: NewTransport(rt, nil)}, plain.URL); err != nil {
+			t.Errorf("%s: plain http error = %v, want none", name, err)
+		}
+	}
 }
+
+// plainTransport sends https requests as plain http, as a RoundTripper of the
+// caller's own may.
+type plainTransport struct{}
+
+func (plainTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	out := req.Clone(req.Context())
+	out.URL.Scheme = "http"
+	return http.DefaultTransport.RoundTrip(out)
+}
+
+// A registered protocol and a TLSNextProto entry are ways round the dial too.
+// A protocol registered on the transport given, or by tune, is not carried
+// over, and the connection handed to a TLSNextProto entry is TLS 1.3.
+func TestTransport_LeavesNoWayRoundTheCheck(t *testing.T) {
+	old, oldGot := counted(t, true)
+	var took atomic.Int32
+	taker := takeOver{&took}
+
+	given := &http.Transport{}
+	given.RegisterProtocol("https", taker)
+	for name, tr := range map[string]*Transport{
+		"registered on the transport given": NewTransport(given, nil),
+		"registered by tune":                NewTransport(&http.Transport{}, func(h *http.Transport) { h.RegisterProtocol("https", taker) }),
+	} {
+		_, err := get(t, &http.Client{Transport: tr}, old.URL)
+		wantVersionError(t, err, old.Listener.Addr().String())
+		if took.Load() != 0 || oldGot.Load() != 0 {
+			t.Errorf("%s: the registered protocol took %d requests and the server %d, want none", name, took.Load(), oldGot.Load())
+		}
+	}
+
+	// Base is a copy: a dialer set on it later changes nothing.
+	tr := NewTransport(&http.Transport{}, nil)
+	tr.Base().(*http.Transport).DialTLSContext = func(_ context.Context, network, addr string) (net.Conn, error) {
+		return tls.Dial(network, addr, &tls.Config{InsecureSkipVerify: true})
+	}
+	_, err := get(t, &http.Client{Transport: tr}, old.URL)
+	wantVersionError(t, err, old.Listener.Addr().String())
+	if oldGot.Load() != 0 {
+		t.Errorf("a dialer set on Base(): the server received %d requests, want none", oldGot.Load())
+	}
+
+	// A TLSNextProto entry is handed only a TLS 1.3 connection.
+	srv := tlsServer(t, func(srv *httptest.Server) { srv.EnableHTTP2 = true })
+	var versions []uint16
+	var mu sync.Mutex
+	next := &http.Transport{
+		ForceAttemptHTTP2: true,
+		TLSClientConfig:   &tls.Config{InsecureSkipVerify: true, NextProtos: []string{"h2"}},
+		TLSNextProto: map[string]func(string, *tls.Conn) http.RoundTripper{
+			"h2": func(_ string, c *tls.Conn) http.RoundTripper {
+				mu.Lock()
+				versions = append(versions, c.ConnectionState().Version)
+				mu.Unlock()
+				return takeOver{&took}
+			},
+		},
+	}
+	// The entry's answer brings no TLS state, and is refused for it.
+	_, err = get(t, &http.Client{Transport: NewTransport(next, nil)}, srv.URL)
+	wantVersionError(t, err, srv.Listener.Addr().String())
+	mu.Lock()
+	defer mu.Unlock()
+	if len(versions) != 1 || versions[0] != tls.VersionTLS13 {
+		t.Errorf("the TLSNextProto entry was handed %v, want one TLS 1.3 connection", versions)
+	}
+}
+
+// takeOver is a protocol that takes every request it is given.
+type takeOver struct{ n *atomic.Int32 }
+
+func (o takeOver) RoundTrip(*http.Request) (*http.Response, error) {
+	o.n.Add(1)
+	return &http.Response{StatusCode: http.StatusOK, Body: http.NoBody}, nil
+}
+
 
 // roundTripper hides the type of the transport inside it.
 type roundTripper struct{ http.RoundTripper }

@@ -129,6 +129,20 @@ func (e *TLSClientCertificateError) Unwrap() error {
 	return e.Cause
 }
 
+// TLSTransportError indicates that an https request was refused before it was
+// sent, because the transport given to carry it gives no way to be sure the
+// connection is TLS 1.3: a RoundTripper that is not an *http.Transport, or a
+// dialer of the caller's own whose connection carries no TLS state. Peer is the
+// host of the requested URL, or the address dialled.
+type TLSTransportError struct {
+	Peer   string
+	Reason string
+}
+
+func (e *TLSTransportError) Error() string {
+	return "tls: nothing sent to " + e.Peer + ": " + e.Reason + ", so TLS 1.3 cannot be made certain"
+}
+
 // SecurityHeaderError indicates that a security header supplied by an
 // embedding application cannot be sent: its name is not a valid HTTP field
 // name, a value carries a control character, or the same header is named twice
