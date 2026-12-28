@@ -345,7 +345,6 @@ func (o takeOver) RoundTrip(*http.Request) (*http.Response, error) {
 	return &http.Response{StatusCode: http.StatusOK, Body: http.NoBody}, nil
 }
 
-
 // roundTripper hides the type of the transport inside it.
 type roundTripper struct{ http.RoundTripper }
 
