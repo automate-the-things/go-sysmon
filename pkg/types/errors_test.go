@@ -134,6 +134,10 @@ func TestTLSClientCertificateError(t *testing.T) {
 	if !errors.Is(e, errSentinel) {
 		t.Error("errors.Is(TLSClientCertificateError, errSentinel) = false, want true")
 	}
+	empty := &types.TLSClientCertificateError{}
+	if got, want := empty.Error(), "tls: a client certificate is configured and none was chosen for the server's request"; got != want {
+		t.Errorf("Error() with no cause = %q, want %q", got, want)
+	}
 }
 
 // ---- ServerDrainingError / SnapshotStaleError ------------------------------

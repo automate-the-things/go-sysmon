@@ -112,12 +112,16 @@ func (e *TLSVersionError) Unwrap() error {
 // TLSClientCertificateError indicates that a server asked for a client
 // certificate and the configured one does not satisfy the request, for example
 // because another authority signed it. The connection is abandoned rather than
-// continued without the certificate.
+// continued without the certificate. A nil Cause means a GetClientCertificate
+// callback chose no certificate although Certificates holds one.
 type TLSClientCertificateError struct {
 	Cause error
 }
 
 func (e *TLSClientCertificateError) Error() string {
+	if e.Cause == nil {
+		return "tls: a client certificate is configured and none was chosen for the server's request"
+	}
 	return "tls: the configured client certificate does not match the server's request: " + e.Cause.Error()
 }
 

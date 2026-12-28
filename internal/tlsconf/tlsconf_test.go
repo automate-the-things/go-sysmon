@@ -511,6 +511,55 @@ func TestClient_NeverContinuesWithoutItsCertificate(t *testing.T) {
 	}
 }
 
+func TestHardenClient_KeepsTheCallbackAndRefusesAnEmptyChoice(t *testing.T) {
+	cert, roots := issue(t, "server")
+	mine, myCA := issue(t, "client")
+	server := mustServer(t, ServerOptions{Config: &tls.Config{
+		Certificates: []tls.Certificate{cert},
+		ClientAuth:   tls.VerifyClientCertIfGiven, ClientCAs: myCA,
+	}})
+	client := func(choose func(*tls.CertificateRequestInfo) (*tls.Certificate, error)) *tls.Config {
+		return HardenClient(&tls.Config{
+			RootCAs: roots, ServerName: "localhost",
+			Certificates: []tls.Certificate{mine}, GetClientCertificate: choose,
+		})
+	}
+
+	if got := connect(t, server, client(func(*tls.CertificateRequestInfo) (*tls.Certificate, error) {
+		return &mine, nil
+	})); got.client != nil || got.server != nil {
+		t.Errorf("the callback's own certificate: client %v, server %v", got.client, got.server)
+	}
+
+	refused := errors.New("the callback's own refusal")
+	got := connect(t, server, client(func(*tls.CertificateRequestInfo) (*tls.Certificate, error) {
+		return nil, refused
+	}))
+	if !errors.Is(got.client, refused) {
+		t.Errorf("the callback's error: client error = %v, want it kept", got.client)
+	}
+
+	for name, empty := range map[string]*tls.Certificate{"an empty certificate": {}, "no certificate": nil} {
+		got := connect(t, server, client(func(*tls.CertificateRequestInfo) (*tls.Certificate, error) {
+			return empty, nil
+		}))
+		var unusable *types.TLSClientCertificateError
+		if !errors.As(got.client, &unusable) {
+			t.Errorf("%s: client error = %v, want a *types.TLSClientCertificateError", name, got.client)
+		}
+		if got.client != nil && got.client.Error() == "" {
+			t.Errorf("%s: the error has no text", name)
+		}
+	}
+
+	// A callback with no certificates configured is the caller's own choice.
+	cfg := HardenClient(&tls.Config{RootCAs: roots, ServerName: "localhost",
+		GetClientCertificate: func(*tls.CertificateRequestInfo) (*tls.Certificate, error) { return &tls.Certificate{}, nil }})
+	if got := connect(t, server, cfg); got.client != nil {
+		t.Errorf("a callback alone: client error = %v, want the handshake to go on", got.client)
+	}
+}
+
 func TestHardenClient_LeavesTheOriginalAlone(t *testing.T) {
 	if got := HardenClient(nil).MinVersion; got != tls.VersionTLS13 {
 		t.Errorf("HardenClient(nil).MinVersion = %s, want TLS 1.3", tls.VersionName(got))
