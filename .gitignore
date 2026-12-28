@@ -4,6 +4,7 @@
 # cmd/sysmon/frontend/dist/.
 /bin/
 /dist/
+/sbom/
 /sysmon
 /sysmon-server
 

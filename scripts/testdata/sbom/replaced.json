@@ -1,0 +1,106 @@
+{
+ "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
+ "bomFormat": "CycloneDX",
+ "specVersion": "1.6",
+ "version": 1,
+ "metadata": {
+  "tools": [
+   {
+    "vendor": "CycloneDX",
+    "name": "cyclonedx-gomod",
+    "version": "v1.12.0",
+    "externalReferences": [
+     {
+      "url": "https://github.com/CycloneDX/cyclonedx-gomod",
+      "type": "vcs"
+     },
+     {
+      "url": "https://cyclonedx.org",
+      "type": "website"
+     }
+    ]
+   }
+  ],
+  "component": {
+   "bom-ref": "pkg:golang/example.com/app?type=module",
+   "type": "application",
+   "name": "example.com/app",
+   "purl": "pkg:golang/example.com/app?goarch=amd64&goos=linux&type=module"
+  },
+  "properties": [
+   {
+    "name": "cdx:gomod:binary:hash:SHA-256",
+    "value": "02c3cef5908d7d87b33adeae25815b1c26d35367615ba20df2158b7d1c5be762"
+   }
+  ]
+ },
+ "components": [
+  {
+   "bom-ref": "pkg:golang/../lib@(devel)?type=module",
+   "type": "library",
+   "name": "../lib",
+   "version": "(devel)",
+   "scope": "required",
+   "purl": "pkg:golang/../lib@(devel)?goarch=amd64&goos=linux&type=module"
+  },
+  {
+   "bom-ref": "pkg:golang/github.com/pkg/errors@v0.9.0?type=module",
+   "type": "library",
+   "name": "github.com/pkg/errors",
+   "version": "v0.9.0",
+   "scope": "required",
+   "hashes": [
+    {
+     "alg": "SHA-256",
+     "content": "27c96951da1bc0878223b3a24b11ea1302542af27089c2f9fb7bf5a1ed986f89"
+    }
+   ],
+   "purl": "pkg:golang/github.com/pkg/errors@v0.9.0?goarch=amd64&goos=linux&type=module"
+  },
+  {
+   "bom-ref": "pkg:golang/std@go1.27.5?type=module",
+   "type": "library",
+   "name": "std",
+   "version": "go1.27.5",
+   "scope": "required",
+   "purl": "pkg:golang/std@go1.27.5?goarch=amd64&goos=linux&type=module"
+  }
+ ],
+ "dependencies": [
+  {
+   "ref": "pkg:golang/example.com/app?type=module",
+   "dependsOn": [
+    "pkg:golang/../lib@(devel)?type=module",
+    "pkg:golang/github.com/pkg/errors@v0.9.0?type=module"
+   ]
+  },
+  {
+   "ref": "pkg:golang/../lib@(devel)?type=module",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:golang/github.com/pkg/errors@v0.9.0?type=module",
+   "dependsOn": []
+  },
+  {
+   "ref": "pkg:golang/std@go1.27.5?type=module",
+   "dependsOn": []
+  }
+ ],
+ "compositions": [
+  {
+   "aggregate": "complete",
+   "dependencies": [
+    "pkg:golang/example.com/app?type=module"
+   ]
+  },
+  {
+   "aggregate": "unknown",
+   "dependencies": [
+    "pkg:golang/../lib@(devel)?type=module",
+    "pkg:golang/github.com/pkg/errors@v0.9.0?type=module",
+    "pkg:golang/std@go1.27.5?type=module"
+   ]
+  }
+ ]
+}
