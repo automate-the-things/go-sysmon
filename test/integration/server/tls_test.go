@@ -41,7 +41,7 @@ func TestTLS_ServesHTTPSWithTheOperatorsCertificate(t *testing.T) {
 		t.Errorf("first event over TLS = %q, want snapshot", ev.name)
 	}
 
-	untrusting := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12}}}
+	untrusting := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13}}}
 	req, err := http.NewRequest(http.MethodGet, base+"/api/version", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -61,6 +61,27 @@ func TestTLS_ServesHTTPSWithTheOperatorsCertificate(t *testing.T) {
 	status, _ = harness.Get(t, "http://"+s.Addr+"/api/version")
 	if status == http.StatusOK {
 		t.Error("plain HTTP to the TLS port was answered")
+	}
+
+	refusesTLS12(t, s.Addr, pki)
+}
+
+// refusesTLS12 checks that the server at addr turns away a client that offers
+// TLS 1.2 at most, and tells it the version is why.
+func refusesTLS12(t *testing.T, addr string, pki *testPKI) {
+	t.Helper()
+	conn, err := tls.Dial("tcp", addr, &tls.Config{
+		RootCAs: pki.pool, ServerName: "localhost",
+		MaxVersion: tls.VersionTLS12, //tlscheck:allow the client the server must refuse
+	})
+	if err == nil {
+		if cerr := conn.Close(); cerr != nil {
+			t.Error(cerr)
+		}
+		t.Fatal("a client offering TLS 1.2 at most was served")
+	}
+	if !strings.Contains(err.Error(), "protocol version not supported") {
+		t.Errorf("a client offering TLS 1.2 at most got %v, want the protocol_version alert", err)
 	}
 }
 

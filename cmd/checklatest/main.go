@@ -120,7 +120,7 @@ func main() {
 		// The flag package has already printed the error and the usage.
 		os.Exit(exitUnchecked)
 	}
-	client := &http.Client{}
+	client := &http.Client{} //tlscheck:allow a CI tool that reads public release pages and ships in no binary
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	code := run(ctx, o, newSources(client, o.urls), client)
 	cancel()

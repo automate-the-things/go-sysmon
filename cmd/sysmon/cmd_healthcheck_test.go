@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"crypto/tls"
+	"errors"
 	"log/slog"
 	"net"
 	"net/http"
@@ -13,6 +15,8 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+
+	"github.com/jeremyhahn/go-sysmon/pkg/types"
 )
 
 // readyServer starts a server answering /readyz with status on a random
@@ -126,6 +130,30 @@ func TestHealthcheck_TLS(t *testing.T) {
 	}
 	if err := runHealthcheck(t, "--config", path); err != nil {
 		t.Fatalf("healthcheck over TLS at %s: %v", addr, err)
+	}
+}
+
+// TestHealthcheck_RefusesAListenerWithoutTLS13: the probe skips the
+// certificate check, never the version.
+func TestHealthcheck_RefusesAListenerWithoutTLS13(t *testing.T) {
+	noConfig(t)
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		t.Error("the probe's request reached the listener")
+	}))
+	srv.TLS = &tls.Config{MaxVersion: tls.VersionTLS12} //tlscheck:allow the listener that must be refused
+	srv.StartTLS()
+	defer srv.Close()
+
+	addr := srv.Listener.Addr().String()
+	path := filepath.Join(t.TempDir(), "sysmon.yaml")
+	body := "server:\n  addr: \"" + addr + "\"\n  tls_cert: \"cert.pem\"\n  tls_key: \"key.pem\"\n"
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	err := runHealthcheck(t, "--config", path)
+	var version *types.TLSVersionError
+	if !errors.As(err, &version) || version.Peer != addr {
+		t.Fatalf("healthcheck error = %T (%v), want a *types.TLSVersionError naming %s", err, err, addr)
 	}
 }
 

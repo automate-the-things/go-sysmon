@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -78,7 +79,8 @@ func run(t *testing.T, srv *server.Server) string {
 
 // TestEmbed_TLSPerHandshake embeds the server in an application that resolves
 // TLS per handshake, as a multi-tenant proxy does: the hook sees the client's
-// server name and supplies the certificate, and the API answers over it.
+// server name and supplies the certificate, and the API answers over it. The
+// hook's configuration allows TLS 1.2, and is served at TLS 1.3 all the same.
 func TestEmbed_TLSPerHandshake(t *testing.T) {
 	pki := newPKI(t)
 	names := make(chan string, 16)
@@ -90,7 +92,10 @@ func TestEmbed_TLSPerHandshake(t *testing.T) {
 			case names <- hello.ServerName:
 			default:
 			}
-			return &tls.Config{Certificates: []tls.Certificate{pki.leaf}, NextProtos: []string{"h2", "http/1.1"}, MinVersion: tls.VersionTLS12}, nil
+			return &tls.Config{
+				Certificates: []tls.Certificate{pki.leaf}, NextProtos: []string{"h2", "http/1.1"},
+				MinVersion: tls.VersionTLS12, //tlscheck:allow the server must raise it
+			}, nil
 		}},
 	})
 	if err != nil {
@@ -105,7 +110,7 @@ func TestEmbed_TLSPerHandshake(t *testing.T) {
 	}
 
 	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{
-		RootCAs: pki.pool, ServerName: "localhost", MinVersion: tls.VersionTLS12,
+		RootCAs: pki.pool, ServerName: "localhost", MinVersion: tls.VersionTLS13,
 	}}}
 	_, port, err := net.SplitHostPort(addr)
 	if err != nil {
@@ -114,6 +119,47 @@ func TestEmbed_TLSPerHandshake(t *testing.T) {
 	harness.WaitForSnapshotWith(t, client, "https://127.0.0.1:"+port+"/api/snapshot")
 	if got := await.Recv(t, "the handshake hook to be consulted", names); got != "localhost" {
 		t.Errorf("the hook saw server name %q, want localhost", got)
+	}
+	refusesTLS12(t, addr, pki)
+}
+
+// TestEmbed_AReturningClientShowsItsCertificateAgain embeds the server in an
+// application that asks for client certificates: a client that comes back with
+// a session cache gets a full handshake, so its certificate is checked again.
+func TestEmbed_AReturningClientShowsItsCertificateAgain(t *testing.T) {
+	pki := newPKI(t)
+	srv, err := server.NewWithConfig(server.Config{
+		Monitor: hostMonitor(t),
+		Addr:    "127.0.0.1:0",
+		TLS: &server.TLS{Config: &tls.Config{
+			Certificates: []tls.Certificate{pki.leaf}, ClientAuth: tls.RequireAnyClientCert, MinVersion: tls.VersionTLS13,
+		}},
+	})
+	if err != nil {
+		t.Fatalf("NewWithConfig: %v", err)
+	}
+	addr := run(t, srv)
+
+	// One request per connection, so every request makes a handshake.
+	client := &http.Client{Transport: &http.Transport{DisableKeepAlives: true, TLSClientConfig: &tls.Config{
+		RootCAs: pki.pool, Certificates: []tls.Certificate{pki.leaf}, MinVersion: tls.VersionTLS13,
+		ClientSessionCache: tls.NewLRUClientSessionCache(1),
+	}}}
+	for visit := range 3 {
+		resp, err := client.Get("https://" + addr + "/api/version")
+		if err != nil {
+			t.Fatalf("visit %d: %v", visit, err)
+		}
+		// Read to the end: a session ticket arrives with the answer.
+		if _, err := io.Copy(io.Discard, resp.Body); err != nil {
+			t.Errorf("visit %d: read the answer: %v", visit, err)
+		}
+		if err := resp.Body.Close(); err != nil {
+			t.Error(err)
+		}
+		if resp.StatusCode != http.StatusOK || resp.TLS.DidResume {
+			t.Errorf("visit %d = %d, resumed %v; want 200 from a full handshake", visit, resp.StatusCode, resp.TLS.DidResume)
+		}
 	}
 }
 
@@ -165,8 +211,9 @@ func TestEmbed_ACallersBaseTLSConfigAndHeaders(t *testing.T) {
 
 // TestEmbed_RefusesWhatCannotWork verifies the constructor refuses, with a
 // typed error, what would otherwise fail later and opaquely: TLS with no way
-// to produce a certificate, a certificate without its key, a header the HTTP
-// layer cannot send, and a second server describing one monitor differently.
+// to produce a certificate, a certificate without its key, a TLS version capped
+// below 1.3, a header the HTTP layer cannot send, and a second server describing
+// one monitor differently.
 func TestEmbed_RefusesWhatCannotWork(t *testing.T) {
 	mon := hostMonitor(t)
 	pki := newPKI(t)
@@ -175,6 +222,10 @@ func TestEmbed_RefusesWhatCannotWork(t *testing.T) {
 		"no certificate source":  {},
 		"a certificate, no key":  {CertFile: pki.certFile},
 		"a key file that is not": {CertFile: pki.certFile, KeyFile: pki.caFile},
+		"a version cap below TLS 1.3": {Config: &tls.Config{
+			Certificates: []tls.Certificate{pki.leaf},
+			MaxVersion:   tls.VersionTLS12, //tlscheck:allow the cap the constructor must refuse
+		}},
 	}
 	for name, cfg := range tlsCases {
 		_, err := server.NewWithConfig(server.Config{Monitor: mon, Addr: "127.0.0.1:0", TLS: cfg})
