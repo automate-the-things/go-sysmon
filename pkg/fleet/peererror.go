@@ -63,6 +63,7 @@ var failureRules = []failureRule{
 	canceled,
 	lookupFailed,
 	versionRefused,
+	transportUncheckable,
 	ownCertificateUnusable,
 	certificateRejected,
 	tlsRefused,
@@ -128,6 +129,17 @@ func versionRefused(err error) (string, bool) {
 	var version *types.TLSVersionError
 	if errors.As(err, &version) {
 		return "peer does not speak TLS 1.3, the only version accepted", true
+	}
+	return "", false
+}
+
+// transportUncheckable covers an https request refused unsent because the
+// client SetClient installed cannot make TLS 1.3 certain. The error names the
+// peer's host, so only the outcome is kept.
+func transportUncheckable(err error) (string, bool) {
+	var unchecked *types.TLSTransportError
+	if errors.As(err, &unchecked) {
+		return "this node's HTTP client cannot make TLS 1.3 certain, so nothing was sent", true
 	}
 	return "", false
 }
