@@ -39,7 +39,8 @@ neither and runs on a headless host.
    `--no-tray` was passed.
 4. `streamToFrontend` runs the delta stream and emits each frame as a
    `sysmon:full` or `sysmon:delta` event.
-5. `OnBeforeClose` hides the window rather than quitting, when the tray is up.
+5. `OnBeforeClose` hides the window rather than quitting, when the tray is up
+   and the user has not chosen the tray's **Quit**.
 6. `OnShutdown` stops the tray, then the frame stream, then the monitor.
 
 `SetInterval` adjusts the cadence in place, as the server does, and keeps every
