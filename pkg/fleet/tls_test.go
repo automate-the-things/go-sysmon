@@ -14,11 +14,13 @@ import (
 	"io"
 	"log/slog"
 	"math/big"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -368,6 +370,48 @@ func TestFetch_RefusesAPeerWithoutTLS13(t *testing.T) {
 		})
 	}
 }
+
+// TestSetClient_SendsNothingBeforeTLS13IsCertain covers a client an embedder
+// installs whose transport makes the TLS connection itself, or is not an
+// *http.Transport at all: the TLS 1.2 peer's handler must receive nothing.
+func TestSetClient_SendsNothingBeforeTLS13IsCertain(t *testing.T) {
+	var received atomic.Int32
+	peer := snapshotPeer(t)
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		received.Add(1)
+		peer.ServeHTTP(w, r)
+	}))
+	srv.TLS = &tls.Config{MaxVersion: tls.VersionTLS12} //tlscheck:allow the peer that must be refused
+	srv.StartTLS()
+	defer srv.Close()
+
+	ownDialer := &http.Transport{DialTLSContext: func(_ context.Context, network, addr string) (net.Conn, error) {
+		return tls.Dial(network, addr, &tls.Config{InsecureSkipVerify: true})
+	}}
+	for name, tc := range map[string]struct {
+		rt   http.RoundTripper
+		want string
+	}{
+		"a dialer of its own": {ownDialer, "fleet: request to peer peer failed: peer does not speak TLS 1.3, the only version accepted"},
+		"another RoundTripper": {opaque{srv.Client().Transport},
+			"fleet: request to peer peer failed: this node's HTTP client cannot make TLS 1.3 certain, so nothing was sent"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := testPoller(t)
+			p.SetClient(&http.Client{Transport: tc.rt})
+			_, err := fetchSnapshot(p, config.Peer{Name: "peer", URL: srv.URL}, plaintextAllowed())
+			if err == nil || err.Error() != tc.want {
+				t.Errorf("fetch() error = %v, want %q", err, tc.want)
+			}
+			if n := received.Load(); n != 0 {
+				t.Errorf("the peer's handler received %d requests, want none", n)
+			}
+		})
+	}
+}
+
+// opaque hides the type of the transport inside it.
+type opaque struct{ http.RoundTripper }
 
 func TestSetClient(t *testing.T) {
 	p := testPoller(t)
