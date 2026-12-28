@@ -270,6 +270,12 @@ That includes 408: a receiver that wants a write retried sends 503, and holding
 the batch would block newer ones behind it for nothing. A push that gets no
 response at all keeps the batch buffered.
 
+### HTTPS
+
+An `https://` Prometheus must speak TLS 1.3. Writes and history queries refuse
+one that speaks TLS 1.2 at most, and no setting accepts it. A refused write is a
+push with no response, so its batch stays buffered.
+
 ### Redirects
 
 Writes and history queries refuse a redirect that leaves the configured host or

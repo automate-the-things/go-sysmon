@@ -508,10 +508,34 @@ configuration for that connection entirely, so it must carry its own
 certificates; include `h2` and `http/1.1` in its `NextProtos` to keep HTTP/2
 available.
 
-A caller-supplied `Config` is cloned, never mutated. `MinVersion` defaults to
-TLS 1.2 when the caller leaves it at zero. A configuration with no way to
-produce a certificate is rejected at construction with a `types.TLSConfigError`
-rather than failing later as an opaque handshake error.
+A caller-supplied `Config` is cloned, never mutated. A configuration with no way
+to produce a certificate is rejected at construction with a
+`types.TLSConfigError` rather than failing later as an opaque handshake error.
+
+### TLS 1.3 only
+
+Every connection the server accepts is TLS 1.3. `internal/tlsconf` builds the
+configuration, and applies the same rules to a static certificate, to a caller's
+`Config` and to each configuration the hook returns:
+
+- **The version is not a choice.** A `MinVersion` below TLS 1.3 is raised. A
+  `MaxVersion` below TLS 1.3 cannot be served: in `Config` it is a
+  `types.TLSConfigError` at construction, and from the hook it fails that
+  handshake.
+- **A client that does not offer TLS 1.3 is refused** before the hook runs. The
+  client receives a `protocol_version` alert. The server's log line for the
+  handshake is a `types.TLSVersionError` with the client's address.
+- **No early data.** Go's server accepts none, and no ticket it issues offers
+  any.
+- **No resumption where a client certificate is checked.** When `ClientAuth` is
+  set, no session ticket is issued or accepted. A returning client gets a full
+  handshake and its certificate is checked again.
+- **Hybrid post-quantum key exchange is preferred**, because Go's default groups
+  are left as they are. A caller's own `CurvePreferences` is kept.
+
+The connections the monitor makes follow the same rules; see
+[Clients](../fleet/engineering.md#pkgoutbound). `make check-tls` holds both in
+place ([TLS 1.3 only](../testing/architecture.md#tls-13-only)).
 
 ## Static assets
 

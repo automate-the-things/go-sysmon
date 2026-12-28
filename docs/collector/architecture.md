@@ -1388,7 +1388,8 @@ only whether each is set.
 
 The password is read from `password_file` on every poll and is never held in the
 configuration. It never appears in a log line, an error, a metric label or the
-snapshot. TLS verification is on by default, with TLS 1.2 as the minimum.
+snapshot. TLS verification is on by default. The connection is TLS 1.3 only: a
+BMC that speaks TLS 1.2 at most is refused, and no setting accepts it.
 
 ### What goes on the wire
 

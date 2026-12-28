@@ -81,7 +81,9 @@ without linking `pkg/prom`.
 |---|---|
 | `NewClient` | A client with the redirect policy. A zero timeout leaves the deadline to each request's context |
 | `NewTLSClient` | The same with a `TLS`. The zero `TLS` gives what `NewClient` gives |
-| `TLS`, `TLS.Configured`, `TLS.Config` | The CA, client certificate and verification settings. The minimum version is TLS 1.2 |
+| `TLS`, `TLS.Configured`, `TLS.Config` | The CA, client certificate and verification settings. There is none for the version, which is TLS 1.3 |
+| `NewSelfClient` | A client for a command that dials its own listener. It does not verify the certificate |
+| `NewTransport`, `Transport` | The `http.RoundTripper` under every client here. It copies the given `*http.Transport`, holds it to TLS 1.3, and types the failures below |
 | `Check` | The redirect policy, for a caller that builds its own client |
 
 `Check` refuses a redirect that leaves http and https, leaves https when the
@@ -169,7 +171,10 @@ appears the same way as the card's `subtree_error`.
 `pkg/outbound` returns a `RedirectError` for a refused redirect, and
 `types.TLSConfigError` for a CA file that cannot be read or holds no
 certificate, a certificate or key without the other, or a pair that does not
-load.
+load. A request returns a `types.TLSVersionError` naming the peer when the peer
+does not speak TLS 1.3, and a `types.TLSClientCertificateError` when the client
+certificate is not one the peer asked for. Nothing is retried at a lower version
+or without the certificate.
 
 ## Configuration
 

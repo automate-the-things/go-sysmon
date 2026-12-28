@@ -17,7 +17,7 @@ The packages the server uses have their own contracts:
 | `server.New(mon, addr, assets) *Server` | Plain HTTP. `assets == nil` serves a status line at `/` and the API only |
 | `server.NewWithConfig(cfg Config) (*Server, error)` | Everything else. Errors: `types.TLSConfigError`, `types.SecurityHeaderError`, `types.DecoratorInstalledError` |
 | `server.Config` | `Monitor` (required), `Addr`, `Assets`, `TLS`, `Fleet`, `Config`, `Exporter`, `History`, `SecurityHeaders`, `TrustedProxies`, `Version`, `GitCommit`, `BuildDate`, `Alerts`. Every field except `Monitor` is optional |
-| `server.TLS` | `CertFile`/`KeyFile` (both or neither), `Config *tls.Config` (cloned), `GetConfigForClient` (per handshake). The three compose |
+| `server.TLS` | `CertFile`/`KeyFile` (both or neither), `Config *tls.Config` (cloned), `GetConfigForClient` (per handshake). The three compose, and all are [served at TLS 1.3 only](architecture.md#tls-13-only) |
 | `(*Server).Listen() (net.Addr, error)` | Binds and returns the bound address (port 0 resolves here) |
 | `(*Server).Start() error` | Serves on the bound listener, binding first when `Listen` was not called, over TLS when configured; blocks. A clean shutdown returns nil |
 | `(*Server).Stop(ctx) error` | Graceful shutdown within `ctx`. Also releases a listener that was bound and never served |
@@ -98,7 +98,8 @@ the same way.
 |---|---|
 | Malformed or oversize interval body | 400 `malformed request body` |
 | Interval not in the allowed set, unknown scope, `fleet` scope on a node without fleet | 400 with the `types.InvalidIntervalError` text |
-| Unusable TLS configuration | Construction fails with `types.TLSConfigError`; the process does not start |
+| Unusable TLS configuration, including one whose `MaxVersion` is below TLS 1.3 | Construction fails with `types.TLSConfigError`; the process does not start |
+| A client that does not offer TLS 1.3 | The handshake ends with a `protocol_version` alert, and `types.TLSVersionError` is logged |
 | `server.trusted_proxies` entry not a CIDR prefix | `config.TrustedProxyError`; the process does not start, and a bad reload keeps the previous settings |
 | Malformed or oversized forwarding header from a trusted proxy | Ignored; the request is served as if it were absent |
 | Address in use / unbindable | `Listen` fails before serving; `serve` exits 1 |
@@ -263,7 +264,8 @@ the monitor's stop is what tells each stream to send `bye` and return
 
 `server.Config.TLS` takes a PEM pair, a `*tls.Config`, or a
 `GetConfigForClient` hook resolved per handshake; the choices are described
-under [TLS](architecture.md#tls). `srv.UsesTLS()` reports whether the server
+under [TLS](architecture.md#tls). None of them can lower the version below
+TLS 1.3. `srv.UsesTLS()` reports whether the server
 will speak TLS.
 
 ### What an embedded server does not do
