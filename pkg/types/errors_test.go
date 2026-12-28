@@ -102,6 +102,40 @@ func TestNoSnapshotYetError_IsDistinctFromNotRunning(t *testing.T) {
 	}
 }
 
+// ---- TLSVersionError / TLSClientCertificateError ----------------------------
+
+func TestTLSVersionError(t *testing.T) {
+	const refused = "tls: 192.0.2.7:50112 did not agree to TLS 1.3, the only version accepted"
+	for name, tc := range map[string]struct {
+		cause error
+		want  string
+	}{
+		"refused before the handshake": {nil, refused},
+		"refused by the handshake":     {errSentinel, refused + ": underlying cause"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := &types.TLSVersionError{Peer: "192.0.2.7:50112", Cause: tc.cause}
+			if got := e.Error(); got != tc.want {
+				t.Errorf("Error() = %q, want %q", got, tc.want)
+			}
+			if got := errors.Unwrap(e); got != tc.cause {
+				t.Errorf("Unwrap() = %v, want %v", got, tc.cause)
+			}
+		})
+	}
+}
+
+func TestTLSClientCertificateError(t *testing.T) {
+	e := &types.TLSClientCertificateError{Cause: errSentinel}
+	want := "tls: the configured client certificate does not match the server's request: underlying cause"
+	if got := e.Error(); got != want {
+		t.Errorf("Error() = %q, want %q", got, want)
+	}
+	if !errors.Is(e, errSentinel) {
+		t.Error("errors.Is(TLSClientCertificateError, errSentinel) = false, want true")
+	}
+}
+
 // ---- ServerDrainingError / SnapshotStaleError ------------------------------
 
 func TestServerDrainingError_Error(t *testing.T) {
