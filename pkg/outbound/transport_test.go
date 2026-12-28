@@ -219,7 +219,7 @@ func TestTransport_SendsNothingBeforeTLS13IsCertain(t *testing.T) {
 		version bool // a TLSVersionError rather than a TLSTransportError
 	}{
 		"own DialTLSContext":           {&http.Transport{DialTLSContext: dialTLS}, old.URL, oldGot, true},
-		"own DialTLS":                  {&http.Transport{DialTLS: func(n, a string) (net.Conn, error) { return dialTLS(t.Context(), n, a) }}, old.URL, oldGot, true},
+		"own DialTLS":                  {&http.Transport{DialTLS: func(n, a string) (net.Conn, error) { return dialTLS(t.Context(), n, a) }}, old.URL, oldGot, true}, //nolint:staticcheck // SA1019: the deprecated dialer is a way round the check too
 		"a handshake not yet made":     {&http.Transport{DialTLSContext: unfinished}, old.URL, oldGot, true},
 		"a connection without TLS":     {&http.Transport{DialTLSContext: plainDial}, "https://" + plainAddr, plainGot, false},
 		"another RoundTripper":         {roundTripper{old.Client().Transport}, old.URL, oldGot, false},
