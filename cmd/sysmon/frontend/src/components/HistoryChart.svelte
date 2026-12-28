@@ -23,14 +23,15 @@
     isLone,
     lineWithBreaks,
     unitLabel,
+    type ChartUnit,
     type HistoryLine,
     type LinePoint,
   } from "$lib/history";
-  import type { HistoryUnit } from "$lib/types";
 
   interface Props {
     series: HistoryLine[];
-    unit: HistoryUnit;
+    /** The unit the points are in: see chartUnit and chartPoints. */
+    unit: ChartUnit;
     /** The requested window, used to pick a label resolution and to keep the
      * axis honest when the data does not span the whole range. */
     startMs: number;

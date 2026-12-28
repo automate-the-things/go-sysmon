@@ -11,7 +11,7 @@ import type {
   HistoryPoint,
   HistoryUnit,
 } from "$lib/types";
-import { formatBytes } from "$lib/format";
+import { formatBitRate, formatBytes } from "$lib/format";
 
 // Relative to the page, like every API URL: see EVENTS_URL in transport.ts.
 const CATALOG_URL = "api/history/metrics";
@@ -207,8 +207,43 @@ export function isLone(line: readonly LinePoint[], i: number): boolean {
   return hasValue(i) && !hasValue(i - 1) && !hasValue(i + 1);
 }
 
-/** formatValue renders a history value for its unit. */
-export function formatValue(value: number, unit: HistoryUnit): string {
+/**
+ * ChartUnit is the unit a history chart is drawn in: the unit the server
+ * answers in, or bits per second, which exists only on the dashboard.
+ */
+export type ChartUnit = HistoryUnit | "bits_per_second";
+
+/**
+ * The catalog keys of the metrics drawn in bits per second, as links are rated
+ * and as the live network rates are shown. The server records and answers with
+ * bytes per second for these exactly as it does for disk and swap, so the unit
+ * alone cannot tell them apart.
+ */
+const BIT_RATE_METRICS: ReadonlySet<string> = new Set(["net_rx", "net_tx"]);
+
+/** chartUnit is the unit a metric answered in `unit` is drawn in. */
+export function chartUnit(metric: string, unit: HistoryUnit): ChartUnit {
+  return unit === "bytes_per_second" && BIT_RATE_METRICS.has(metric)
+    ? "bits_per_second"
+    : unit;
+}
+
+/**
+ * chartPoints converts a metric's points to the unit chartUnit names. The
+ * values are converted before the chart gets them, rather than as they are
+ * formatted, so that the axis puts its ticks on round numbers of bits.
+ */
+export function chartPoints(
+  metric: string,
+  unit: HistoryUnit,
+  points: HistoryPoint[]
+): HistoryPoint[] {
+  if (chartUnit(metric, unit) !== "bits_per_second") return points;
+  return points.map((p) => ({ t: p.t, v: p.v * 8 }));
+}
+
+/** formatValue renders a history value for the unit it is drawn in. */
+export function formatValue(value: number, unit: ChartUnit): string {
   switch (unit) {
     case "percent":
       return `${value.toFixed(1)}%`;
@@ -220,6 +255,8 @@ export function formatValue(value: number, unit: HistoryUnit): string {
       return formatBytes(value);
     case "bytes_per_second":
       return formatRate(value);
+    case "bits_per_second":
+      return formatBitRate(value);
     default:
       return formatCount(value);
   }
@@ -229,14 +266,15 @@ export function formatValue(value: number, unit: HistoryUnit): string {
  * unitLabel names a unit the way a reader says it, for the chart's accessible
  * name. Empty for a plain count, which has no unit to name.
  */
-export function unitLabel(unit: HistoryUnit): string {
+export function unitLabel(unit: ChartUnit): string {
   return UNIT_LABELS[unit] ?? "";
 }
 
-const UNIT_LABELS: Record<HistoryUnit, string> = {
+const UNIT_LABELS: Record<ChartUnit, string> = {
   percent: "percent",
   bytes: "bytes",
   bytes_per_second: "bytes per second",
+  bits_per_second: "bits per second",
   celsius: "degrees Celsius",
   watts: "watts",
   count: "",

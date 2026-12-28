@@ -268,6 +268,15 @@ have contributed a line. A partial chart says so instead of drawing one line
 under a heading that names two. A window with nothing in it has its own message,
 because "no history here" and "half a chart" are different facts.
 
+### Units
+
+The server answers in the unit it records, so network traffic arrives in
+`bytes_per_second`, as disk and swap rates do. The dashboard draws `net_rx` and
+`net_tx` in bits per second, to agree with the live rates. `chartUnit` in
+`src/lib/history.ts` decides that by the metric's key, and `chartPoints` converts
+the points before the chart gets them, so the axis ticks fall on round numbers of
+bits. Every other metric is drawn in the unit it arrives in.
+
 ### Gaps
 
 **A gap in the data is a break in the line.** A range query answers on a grid:
