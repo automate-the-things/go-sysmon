@@ -1,6 +1,7 @@
 package fleet
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -72,7 +73,7 @@ func TestPooled_LeavesTheSharedTransportAlone(t *testing.T) {
 	before := shared.MaxIdleConns
 
 	c := pooled(outbound.NewClient(0))
-	own, ok := c.Transport.(*http.Transport)
+	own, ok := baseTransport(c)
 	if !ok || own == shared {
 		t.Fatalf("pooled client transport = %T %p; want its own *http.Transport", c.Transport, c.Transport)
 	}
@@ -88,13 +89,31 @@ func TestPooled_LeavesTheSharedTransportAlone(t *testing.T) {
 }
 
 // TestPooled_KeepsACustomRoundTripper: a client whose transport is not an
-// *http.Transport has nothing to widen, and is used as given.
+// *http.Transport has nothing to widen, and its requests still go through it.
 func TestPooled_KeepsACustomRoundTripper(t *testing.T) {
-	rt := roundTripperFunc(func(*http.Request) (*http.Response, error) { return nil, http.ErrUseLastResponse })
-	c := &http.Client{Transport: rt}
-	if got := pooled(c); got != c {
-		t.Errorf("pooled replaced a client with a custom RoundTripper")
+	var used bool
+	rt := roundTripperFunc(func(*http.Request) (*http.Response, error) {
+		used = true
+		return nil, io.ErrNoProgress
+	})
+	req := httptest.NewRequest(http.MethodGet, "http://peer.example/", nil)
+	resp, err := pooled(&http.Client{Transport: rt}).Transport.RoundTrip(req)
+	if resp != nil {
+		t.Errorf("response = %+v, want none", resp)
 	}
+	if !used || !errors.Is(err, io.ErrNoProgress) {
+		t.Errorf("used = %v, error = %v; want the caller's RoundTripper and its error", used, err)
+	}
+}
+
+// baseTransport returns the *http.Transport c sends through.
+func baseTransport(c *http.Client) (*http.Transport, bool) {
+	own, ok := c.Transport.(*outbound.Transport)
+	if !ok {
+		return nil, false
+	}
+	base, ok := own.Base().(*http.Transport)
+	return base, ok
 }
 
 type roundTripperFunc func(*http.Request) (*http.Response, error)

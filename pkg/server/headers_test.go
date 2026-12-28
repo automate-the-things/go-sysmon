@@ -55,7 +55,7 @@ func TestSecurityHeaders_HSTSFollowsTheServersOwnTransport(t *testing.T) {
 		"GetConfigForClient": {
 			tls: &server.TLS{
 				GetConfigForClient: func(*tls.ClientHelloInfo) (*tls.Config, error) {
-					return &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}, nil
+					return &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS13}, nil
 				},
 			},
 			hsts: hsts,

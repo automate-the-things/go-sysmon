@@ -127,6 +127,10 @@ commands use the IPMI device.
 
 Every key is described in [Drive slots](architecture.md#configuration).
 
+**The BMC must speak TLS 1.3.** One whose firmware stops at TLS 1.2 is refused,
+and no setting accepts it. Update the firmware, or read the bays over the
+[local IPMI device](#over-the-local-ipmi-device) instead.
+
 **If the BMC has a self-signed certificate,** verification fails. In order of
 preference:
 

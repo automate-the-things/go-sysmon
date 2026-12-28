@@ -4,6 +4,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
@@ -102,8 +103,8 @@ func TestTLSConfig_LoadsCAAndKeyPair(t *testing.T) {
 	if cfg.InsecureSkipVerify {
 		t.Error("Config() set InsecureSkipVerify without being asked to")
 	}
-	if cfg.MinVersion == 0 {
-		t.Error("Config() left MinVersion unset; it must floor the negotiation")
+	if cfg.MinVersion != tls.VersionTLS13 || cfg.MaxVersion != 0 {
+		t.Errorf("Config() versions = %x to %x, want TLS 1.3 with no cap", cfg.MinVersion, cfg.MaxVersion)
 	}
 }
 
@@ -163,8 +164,8 @@ func TestNewTLSClient_Unconfigured(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewTLSClient() error = %v, want nil", err)
 	}
-	if c.Transport != nil {
-		t.Errorf("NewTLSClient() installed a transport %T for an unconfigured TLS; want the default", c.Transport)
+	if _, ok := c.Transport.(*Transport); !ok {
+		t.Errorf("NewTLSClient() transport = %T, want the *Transport NewClient installs", c.Transport)
 	}
 	if c.Timeout != 3*time.Second {
 		t.Errorf("NewTLSClient() timeout = %v, want 3s", c.Timeout)

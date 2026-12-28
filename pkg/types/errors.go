@@ -88,6 +88,61 @@ func (e *TLSConfigError) Unwrap() error {
 	return e.Cause
 }
 
+// TLSVersionError indicates that a connection was refused because the peer did
+// not agree to TLS 1.3, the only version the server accepts and the monitor's
+// clients offer. Peer is the other end: the client's address when the server
+// refused, the host of the requested URL when a client did.
+type TLSVersionError struct {
+	Peer  string
+	Cause error
+}
+
+func (e *TLSVersionError) Error() string {
+	msg := "tls: " + e.Peer + " did not agree to TLS 1.3, the only version accepted"
+	if e.Cause == nil {
+		return msg
+	}
+	return msg + ": " + e.Cause.Error()
+}
+
+func (e *TLSVersionError) Unwrap() error {
+	return e.Cause
+}
+
+// TLSClientCertificateError indicates that a server asked for a client
+// certificate and the configured one does not satisfy the request, for example
+// because another authority signed it. The connection is abandoned rather than
+// continued without the certificate. A nil Cause means a GetClientCertificate
+// callback chose no certificate although Certificates holds one.
+type TLSClientCertificateError struct {
+	Cause error
+}
+
+func (e *TLSClientCertificateError) Error() string {
+	if e.Cause == nil {
+		return "tls: a client certificate is configured and none was chosen for the server's request"
+	}
+	return "tls: the configured client certificate does not match the server's request: " + e.Cause.Error()
+}
+
+func (e *TLSClientCertificateError) Unwrap() error {
+	return e.Cause
+}
+
+// TLSTransportError indicates that an https request was refused before it was
+// sent, because the transport given to carry it gives no way to be sure the
+// connection is TLS 1.3: a RoundTripper that is not an *http.Transport, or a
+// dialer of the caller's own whose connection carries no TLS state. Peer is the
+// host of the requested URL, or the address dialled.
+type TLSTransportError struct {
+	Peer   string
+	Reason string
+}
+
+func (e *TLSTransportError) Error() string {
+	return "tls: nothing sent to " + e.Peer + ": " + e.Reason + ", so TLS 1.3 cannot be made certain"
+}
+
 // SecurityHeaderError indicates that a security header supplied by an
 // embedding application cannot be sent: its name is not a valid HTTP field
 // name, a value carries a control character, or the same header is named twice

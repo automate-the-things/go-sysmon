@@ -17,7 +17,7 @@ How polling, naming, capacity and the tree work, and why, is in
 | `LocalFunc` | Returns this node's previous and current snapshots and its collection interval. A nil current snapshot means no reading yet; the previous one may be nil; a zero interval means unknown |
 | `Poller.Run` | Polls until `done` is closed, then waits for its history workers. Blocks |
 | `Poller.Enabled` | Whether any peers are configured |
-| `Poller.SetClient` | Replaces the HTTP client. Call before `Run`; nil is ignored. The client's transport is cloned, so the caller's is not changed |
+| `Poller.SetClient` | Replaces the HTTP client. Call before `Run`; nil is ignored. The client's transport is cloned, so the caller's is not changed. A transport that is not an `*http.Transport` polls plain http peers only; see `NewTransport` |
 | `Poller.SetPollInterval`, `Poller.PollInterval`, `MinPollInterval` | Override the interval for the life of the process, never below one second. Zero or less clears it. `PollInterval` returns the interval plus the time the last refresh took |
 | `Poller.LastRefresh` | How long the last refresh took |
 | `Poller.LocalName`, `Poller.InstanceID` | This node's name, and the random ID of this process |
@@ -81,7 +81,9 @@ without linking `pkg/prom`.
 |---|---|
 | `NewClient` | A client with the redirect policy. A zero timeout leaves the deadline to each request's context |
 | `NewTLSClient` | The same with a `TLS`. The zero `TLS` gives what `NewClient` gives |
-| `TLS`, `TLS.Configured`, `TLS.Config` | The CA, client certificate and verification settings. The minimum version is TLS 1.2 |
+| `TLS`, `TLS.Configured`, `TLS.Config` | The CA, client certificate and verification settings. There is none for the version, which is TLS 1.3 |
+| `NewSelfClient` | A client for a command that dials its own listener. It does not verify the certificate |
+| `NewTransport`, `Transport` | The `http.RoundTripper` under every client here. It copies the given `*http.Transport`, holds it to TLS 1.3, and types the failures below. No https request leaves before TLS 1.3 is certain: the connection a dialer of the caller's own (`DialTLSContext`, `DialTLS`) returns is handshaken and checked before use, a protocol registered on the transport or by `tune` is not carried over, a `TLSNextProto` entry is handed only a TLS 1.3 connection, and `Base` returns a copy. A `RoundTripper` that is not an `*http.Transport` still carries plain http, but refuses every https request unsent |
 | `Check` | The redirect policy, for a caller that builds its own client |
 
 `Check` refuses a redirect that leaves http and https, leaves https when the
@@ -169,7 +171,25 @@ appears the same way as the card's `subtree_error`.
 `pkg/outbound` returns a `RedirectError` for a refused redirect, and
 `types.TLSConfigError` for a CA file that cannot be read or holds no
 certificate, a certificate or key without the other, or a pair that does not
-load.
+load. A request returns a `types.TLSVersionError` naming the peer when the peer
+does not speak TLS 1.3, and a `types.TLSClientCertificateError` when the client
+certificate is not one the peer asked for. Nothing is retried at a lower version
+or without the certificate. A `GetClientCertificate` callback of the caller's
+own keeps its choice and its errors, but when `Certificates` holds one, a
+callback that chooses no certificate also ends in a
+`types.TLSClientCertificateError`.
+
+An https request that cannot be made certain to go over TLS 1.3 is refused
+before it is sent, with a `types.TLSTransportError` naming the peer. That is a
+`RoundTripper` that is not an `*http.Transport`, or a dialer of the caller's own
+whose connection carries no TLS state. A dialer's connection at a lower version
+is closed unused, and the request returns a `types.TLSVersionError`.
+
+**Breaking for embedders (#181):** a transport that is not an `*http.Transport`,
+given to `NewTransport` or installed with `Poller.SetClient`, used to carry
+https and have only its answers checked. It now carries plain http only. Pass
+an `*http.Transport` to reach https peers. The fleet card says
+`this node's HTTP client cannot make TLS 1.3 certain, so nothing was sent`.
 
 ## Configuration
 

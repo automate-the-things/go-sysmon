@@ -1,7 +1,7 @@
 //go:build integration
 
 // Package tools runs the development tools as `make` does -- checkpins,
-// checklatest, buildtags and tsgen -- against this repository and against
+// checklatest, buildtags, tlscheck and tsgen -- against this repository and against
 // synthetic ones. Every service checklatest reaches is an in-process stand-in:
 // the release documents, a Go module proxy, git mirrors of the action
 // repositories and the GitHub REST API.

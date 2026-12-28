@@ -700,9 +700,12 @@ sysmon serve --addr :8443 \
     --tls-key /etc/ssl/sysmon.key
 ```
 
-Both flags must be given together. TLS 1.2 is the floor. An unreadable or
-mismatched key pair fails at startup with a `tls config:` error rather than at
-the first request.
+Both flags must be given together. An unreadable or mismatched key pair fails at
+startup with a `tls config:` error rather than at the first request.
+
+**Only TLS 1.3 is served.** A browser, script or aggregator that speaks TLS 1.2
+at most is refused with a `protocol version` alert, and no setting accepts it.
+Upgrade that client, or put a proxy that still accepts TLS 1.2 in front.
 
 ### Before you expose it
 
@@ -727,11 +730,14 @@ browser viewing the dashboard and do not restrict who can read it.
   another `--addr`.
 - **`Error: tls config: …`.** The certificate and key must be given
   together, be readable and match.
+- **A client reports `protocol version` or `unsupported protocol`.** It does not
+  speak TLS 1.3, the only version served
+  ([Terminating TLS](#terminating-tls-in-sysmon-instead)).
 - **The dashboard loads but data is old.** Check the interval; a 60 s interval
   updates once a minute.
 - **Fleet peers show unreachable.** Check the peer URL, firewall and, for HTTPS
   peers, the `fleet.tls` settings; a bad CA file stops startup rather than
-  appearing as unreachable peers.
+  appearing as unreachable peers. An HTTPS peer must speak TLS 1.3.
 - **A setting did not change after reload.** The journal lists settings that
   need a restart (for example the listen address).
 - **Browser behind a proxy sees no live updates.** The proxy is buffering the

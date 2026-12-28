@@ -312,7 +312,7 @@ build tag, one package per area:
 | `test/integration/config` | Configs refused at startup, flag/env/file layering, SIGHUP and file-watch reloads (ConfigMap swaps included), logging, systemd notify and watchdog, shutdown, memory limits from real cgroups |
 | `test/integration/server` | Every API endpoint, security headers, static TLS, a reverse proxy, SSE in whole and delta form (decoded with `pkg/delta`), alerts, shutdown, and `pkg/server` embedded as a library |
 | `test/integration/prom` | The `prometheus,nvml` build against a Prometheus stand-in: remote write, history queries, lookback, the history cadence watch, `/metrics` |
-| `test/integration/tools` | `checklatest`, `checkpins`, `buildtags` and `tsgen` against stand-ins for every release source, a Go module proxy, git mirrors and the GitHub REST API |
+| `test/integration/tools` | `checklatest`, `checkpins`, `buildtags`, `tlscheck` and `tsgen` against stand-ins for every release source, a Go module proxy, git mirrors and the GitHub REST API |
 | `test/integration/library` | The importable packages (the watchdog, the monitor, the configuration loader and the metric writer) driven the way an embedding application drives them, against real sockets, files and goroutines |
 | `test/integration/projectdocs` | `docs/SPEC.md`, the root `ROADMAP.md` and the feature folders: well-formed features, a folder for each, a roadmap that agrees with the spec, and links between the documents |
 | `test/integration/collector` | A Docker API stand-in, real qemu and Firecracker-named processes, real container cgroups, network devices in a private namespace, install detection, `sysmon doctor` |

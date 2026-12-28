@@ -203,6 +203,11 @@ type Poller struct {
 // SetClient replaces the HTTP client peers are polled with. Call it before Run.
 // A nil client is ignored, so a caller with nothing to install need not branch.
 //
+// No https request leaves through c before TLS 1.3 is certain; see pooled.
+// Before #181 a transport that is not an *http.Transport polled https peers
+// too. It is now refused for them, and an embedder that installs one must pass
+// an *http.Transport instead.
+//
 // The TLS policy is resolved into a client once, at startup, rather than being
 // rebuilt in the poll loop. A CA file that cannot be read or a key pair that
 // does not load is a configuration mistake, and it should stop the process with
@@ -231,22 +236,17 @@ func (p *Poller) SetClient(c *http.Client) {
 // at once, and the idle timeout still closes the connections of a peer that has
 // been removed.
 //
-// The transport is cloned, never modified: without TLS settings the client
-// arrives on http.DefaultTransport, which the rest of the process shares. A
-// client whose transport is not an *http.Transport is used as given.
+// The transport is copied, never modified, and dials https peers at TLS 1.3
+// only, whatever versions c's own TLS configuration names. A dialer of c's own
+// is kept, and each connection it makes is checked to be TLS 1.3 before a
+// request goes over it. A transport that is not an *http.Transport polls plain
+// http peers only: every https peer is refused, unsent, with a
+// *types.TLSTransportError. See outbound.NewTransport.
 func pooled(c *http.Client) *http.Client {
-	base := c.Transport
-	if base == nil {
-		base = http.DefaultTransport
-	}
-	t, ok := base.(*http.Transport)
-	if !ok {
-		return c
-	}
-	t = t.Clone()
-	t.MaxIdleConns = 0 // no cap across hosts; MaxIdleConnsPerHost still bounds each peer
 	own := *c
-	own.Transport = t
+	own.Transport = outbound.NewTransport(c.Transport, func(t *http.Transport) {
+		t.MaxIdleConns = 0 // no cap across hosts; MaxIdleConnsPerHost still bounds each peer
+	})
 	return &own
 }
 

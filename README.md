@@ -41,7 +41,7 @@ Every feature, its requirements and its status are in [docs/SPEC.md](docs/SPEC.m
 - **CLI** — formatted terminal output, `--json` on every reporting command, `--refresh` for continuous updates on the metric commands
 - **System tray** — live CPU/RAM/swap/GPU/load in the notification area
 - **Cinnamon applet** — Cairo-rendered per-core bars and gauges in the panel, and a popup section per subsystem, NPUs included
-- **REST + streaming API** — `GET /api/snapshot` and `GET /api/events` for your own clients, with optional TLS; every endpoint is in [docs/server/api.md](docs/server/api.md)
+- **REST + streaming API** — `GET /api/snapshot` and `GET /api/events` for your own clients, with optional TLS 1.3; every endpoint is in [docs/server/api.md](docs/server/api.md)
 - **Prometheus** — `GET /metrics` exports the readings and the alert state
 
 ### Server
@@ -377,6 +377,7 @@ cmd/tsgen/           Regenerates the dashboard's TypeScript wire types
 cmd/checkpins/       Fails when a version reference disagrees with its pin
 cmd/checklatest/     Fails when a pin is behind its latest stable release
 cmd/buildtags/       Fails when a build tag is set by no shipped build shape
+cmd/tlscheck/        Fails when a TLS connection could be made below TLS 1.3
 pkg/collector/       Metric collection from /proc, /sys, cgroups and ioctls
 pkg/monitor/         Snapshot aggregation and subscriber broadcast
 pkg/delta/           Sparse patches between consecutive snapshots
@@ -393,7 +394,8 @@ pkg/sdnotify/        systemd notification protocol
 pkg/watchdog/        systemd watchdog liveness from evidence
 pkg/cli/             Terminal rendering
 pkg/types/           Shared data structures and typed errors
-internal/            Build, test and CI tooling: pins, tsgen, buildtags, github, await, deadpeer
+internal/tlsconf/    The TLS 1.3 configuration of every listener and client
+internal/            Build, test and CI tooling: pins, tsgen, buildtags, tlscheck, github, await, deadpeer
 test/integration/    End-to-end tests, run in build/docker/devcontainer
 test/desktop/        The Cinnamon applet tested in a real Cinnamon session
 extensions/          Cinnamon applet

@@ -359,9 +359,10 @@ set — `connection refused` and the kernel's other socket errors, `timed out`,
 `request canceled`, `host name not found`, `host name lookup failed`,
 `certificate signed by an unknown authority`, `certificate is not valid for the
 peer's host name`, `certificate has expired or is not yet valid`, `certificate
-verification failed`, `peer refused the TLS handshake: tls: certificate
-required`, `peer did not answer with TLS`, `connection closed before a complete
-response`, `malformed response: …`, and a relayed answer that is over the size
+verification failed`, `peer does not speak TLS 1.3, the only version accepted`,
+`this node's client certificate does not match the peer's request`, `peer
+refused the TLS handshake: tls: certificate required`, `peer did not answer with
+TLS`, `connection closed before a complete response`, `malformed response: …`, and a relayed answer that is over the size
 limit — and anything else reads `request failed; see this node's log`. The
 aggregator logs the whole error at debug level, on its own host. The roll-up's
 `attention` reasons are the same strings.
@@ -933,6 +934,9 @@ The server speaks plain HTTP by default. Supply a certificate to serve HTTPS:
 ```bash
 sysmon serve --tls-cert /etc/ssl/sysmon.crt --tls-key /etc/ssl/sysmon.key
 ```
+
+HTTPS is TLS 1.3 only. A client that does not speak it is refused at the
+handshake.
 
 Applications embedding go-sysmon as a library have more options, including
 resolving the configuration per handshake. See
