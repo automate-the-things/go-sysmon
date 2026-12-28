@@ -15,7 +15,7 @@
   import { history } from "$stores/history.svelte";
   import { search } from "$stores/search.svelte";
   import { hitKey, type SearchHit } from "$lib/search";
-  import type { HistoryLine } from "$lib/history";
+  import { chartPoints, chartUnit, type HistoryLine } from "$lib/history";
 
   const pinned = $derived(search.pinned);
   const active = $derived(history.active);
@@ -33,7 +33,7 @@
       hit.resource == null ? series : series.filter((s) => s.name === hit.resource);
     return matching.map((s) => ({
       name: hit.resourceName ?? s.name,
-      points: s.points,
+      points: chartPoints(hit.metric, hit.unit, s.points),
       stepMs: loaded.step_ms,
     }));
   }
@@ -87,7 +87,7 @@
             {:else}
               <HistoryChart
                 series={seriesFor(hit)}
-                unit={hit.unit}
+                unit={chartUnit(hit.metric, hit.unit)}
                 startMs={windowFor(hit).startMs}
                 endMs={windowFor(hit).endMs}
                 height="180px"

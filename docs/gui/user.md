@@ -58,9 +58,10 @@ sysmon serve --addr :8080      # then open http://localhost:8080
 - **Network rates are bits per second.** An interface's send and receive rates,
   and its traffic chart, use decimal bit units as links are rated (bps, Kbps,
   Mbps, Gbps, Tbps; 1 Kbps = 1000 bps). So do a VM's network in and out on the
-  Virtualization tab, a node's network figure in the Fleet view, and the fleet
-  network total. Byte totals stay in bytes (KB, MB, …), as do storage rates:
-  disk, paging, and process and container I/O.
+  Virtualization tab, a node's network figure in the Fleet view, the fleet
+  network total, and every network chart drawn over a date range, the ones
+  pinned from the history search included. Byte totals stay in bytes (KB, MB,
+  …), as do storage rates: disk, paging, and process and container I/O.
 - **An unmeasured network rate reads "unknown".** A rate needs two samples. Until
   both exist, an interface's send and receive rates read "unknown", not "0 bps".
   A measured zero reads "0 bps".

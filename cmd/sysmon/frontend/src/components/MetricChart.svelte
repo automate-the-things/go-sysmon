@@ -21,9 +21,8 @@
   import TimeSeriesChart, { type SeriesConfig } from "./TimeSeriesChart.svelte";
   import HistoryChart from "./HistoryChart.svelte";
   import { history } from "$stores/history.svelte";
-  import type { HistoryLine } from "$lib/history";
+  import { chartPoints, chartUnit, type ChartUnit, type HistoryLine } from "$lib/history";
   import { coreLabelForKey, multiPackageKeys } from "$lib/cores";
-  import type { HistoryUnit } from "$lib/types";
 
   interface Props {
     /** The live series, drawn when no range is selected. */
@@ -104,10 +103,13 @@
     return { startMs: range?.startMs ?? 0, endMs: range?.endMs ?? 0 };
   });
 
-  const unit = $derived<HistoryUnit>(
-    (keys.map((k) => history.get(k)?.unit).find((u) => u != null) as HistoryUnit) ??
-      "percent"
-  );
+  const unit = $derived.by<ChartUnit>(() => {
+    for (const key of keys) {
+      const loaded = history.get(key);
+      if (loaded != null) return chartUnit(key, loaded.unit);
+    }
+    return "percent";
+  });
 
   /**
    * The historical lines.
@@ -152,7 +154,7 @@
                   : splitBy === ""
                     ? s.name
                     : `${splitBy} ${s.name}`,
-          points: s.points,
+          points: chartPoints(key, loaded.unit, s.points),
           stepMs: loaded.step_ms,
         });
       }
