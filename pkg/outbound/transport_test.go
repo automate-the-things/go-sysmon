@@ -166,8 +166,6 @@ func TestTransport_NamesTheProxy(t *testing.T) {
 	wantVersionError(t, err, "the proxy for peer.example")
 }
 
-// A dialer of the caller's own is out of the TLS configuration's reach, so the
-// answer is what gets checked.
 // counted starts a server that counts the requests its handler receives: an
 // https one speaking TLS 1.2 at most, or a plain http one.
 func counted(t *testing.T, secure bool) (*httptest.Server, *atomic.Int32) {
@@ -266,6 +264,49 @@ func TestTransport_SendsNothingBeforeTLS13IsCertain(t *testing.T) {
 		if _, err := get(t, &http.Client{Transport: NewTransport(rt, nil)}, plain.URL); err != nil {
 			t.Errorf("%s: plain http error = %v, want none", name, err)
 		}
+	}
+}
+
+// wrapped is a connection of the caller's own round a *tls.Conn, with all of its
+// methods.
+type wrapped struct{ *tls.Conn }
+
+// A dialer may return a *tls.Conn or a type that wraps one. net/http reads the
+// TLS state of either through its ConnectionState method, so both carry the
+// request at TLS 1.3, and the answer on a reused connection brings the state
+// too.
+func TestTransport_KeepsADialersTLS13Connection(t *testing.T) {
+	for name, wrap := range map[string]func(*tls.Conn) net.Conn{
+		"a *tls.Conn":           func(c *tls.Conn) net.Conn { return c },
+		"a type that wraps one": func(c *tls.Conn) net.Conn { return wrapped{c} },
+	} {
+		t.Run(name, func(t *testing.T) {
+			var dials atomic.Int32
+			srv := tlsServer(t, func(*httptest.Server) {})
+			c := &http.Client{Transport: NewTransport(&http.Transport{
+				DialTLSContext: func(_ context.Context, network, addr string) (net.Conn, error) {
+					dials.Add(1)
+					conn, err := tls.Dial(network, addr, &tls.Config{InsecureSkipVerify: true})
+					if err != nil {
+						return nil, err
+					}
+					return wrap(conn), nil
+				},
+			}, nil)}
+			defer c.CloseIdleConnections()
+			for i := range 2 {
+				resp, err := get(t, c, srv.URL)
+				if err != nil {
+					t.Fatalf("request %d: error = %v, want none", i+1, err)
+				}
+				if resp.TLS == nil || resp.TLS.Version != tls.VersionTLS13 {
+					t.Errorf("request %d: TLS state = %+v, want TLS 1.3", i+1, resp.TLS)
+				}
+			}
+			if n := dials.Load(); n != 1 {
+				t.Errorf("two requests dialled %d connections, want 1 reused", n)
+			}
+		})
 	}
 }
 

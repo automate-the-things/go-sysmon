@@ -158,9 +158,7 @@ func checkFile(path, rel string) ([]Violation, error) {
 	c.comments(f)
 	c.imports(f)
 	ast.Inspect(f, c.node)
-	for _, decl := range f.Decls {
-		c.clientAuth(decl)
-	}
+	c.clientAuth(f)
 	for _, a := range c.allowed {
 		if !a.used || a.reason == "" {
 			c.found = append(c.found, Violation{File: rel, Line: a.line, Rule: RuleAnnotation, What: annotation})
@@ -388,105 +386,122 @@ func (c *checker) set(at ast.Node, field string, value ast.Expr) {
 	}
 }
 
-// clientAuth reports a function that asks for client certificates and does not
-// disable session tickets as well.
-// clientAuth reports a configuration that asks for client certificates and
-// does not disable session tickets as well. Each configuration is judged by its
-// own fields: those written in its literal, and those set on the name that
-// holds it within the same top-level declaration. A package-level literal is
-// judged by its literal alone, so it must carry SessionTicketsDisabled itself.
-func (c *checker) clientAuth(decl ast.Decl) {
-	type fields struct {
-		asks     ast.Node
-		disabled bool
-	}
-	see := func(into *fields, at ast.Node, field string, value ast.Expr) {
-		switch {
-		case field == "ClientAuth" && !c.isTLS(value, "NoClientCert"):
-			into.asks = at
-		case field == "SessionTicketsDisabled" && isLiteral(value, "true"):
-			into.disabled = true
-		}
-	}
-	var literals []*ast.CompositeLit
-	own := make(map[*ast.CompositeLit]*fields)
-	holders := make(map[*ast.CompositeLit][]string) // the names a literal was given to
-	held := make(map[string][]*ast.CompositeLit)    // the literals a name was given
-	var names []string
-	set := make(map[string]*fields) // the fields set on a name
-	hold := func(name string, value ast.Expr) {
-		if u, ok := value.(*ast.UnaryExpr); ok && u.Op == token.AND {
-			value = u.X
-		}
-		if lit, ok := value.(*ast.CompositeLit); ok {
-			held[name] = append(held[name], lit)
-			holders[lit] = append(holders[lit], name)
-		}
-	}
-	ast.Inspect(decl, func(n ast.Node) bool {
-		switch n := n.(type) {
-		case *ast.CompositeLit:
-			f := &fields{}
-			for _, e := range n.Elts {
-				if kv, ok := e.(*ast.KeyValueExpr); ok {
-					if key, ok := kv.Key.(*ast.Ident); ok {
-						see(f, kv, key.Name, kv.Value)
+// clientAuth reports a configuration that asks for client certificates without
+// disabling session tickets in the same place. A literal must carry both fields
+// itself. A field set on a name must be paired: see paired. Nothing set further
+// away counts, because without types the check cannot tell that a name still
+// means the same configuration.
+func (c *checker) clientAuth(f *ast.File) {
+	const what = "ClientAuth without SessionTicketsDisabled"
+	covered := make(map[ast.Stmt]bool)
+	pairs := func(list []ast.Stmt) {
+		for i := range list {
+			for _, run := range [][]ast.Stmt{list[i : i+1], list[i:min(i+2, len(list))]} {
+				if paired(run) {
+					for _, stmt := range run {
+						covered[stmt] = true
 					}
 				}
 			}
-			own[n] = f
-			literals = append(literals, n)
-		case *ast.ValueSpec:
-			if len(n.Values) == len(n.Names) {
-				for i, name := range n.Names {
-					hold(name.Name, n.Values[i])
-				}
+		}
+	}
+	// written reports at, once, when a target it writes to is a ClientAuth.
+	written := func(at ast.Node, targets ...ast.Expr) {
+		for _, target := range targets {
+			if sel, ok := target.(*ast.SelectorExpr); ok && sel.Sel.Name == "ClientAuth" {
+				c.production(at, RuleResumption, what)
+				return
 			}
-		case *ast.AssignStmt:
-			if len(n.Rhs) != len(n.Lhs) {
-				return true
-			}
-			for i, lhs := range n.Lhs {
-				hold(types.ExprString(lhs), n.Rhs[i])
-				sel, ok := lhs.(*ast.SelectorExpr)
+		}
+	}
+	ast.Inspect(f, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.BlockStmt:
+			pairs(n.List)
+		case *ast.CaseClause:
+			pairs(n.Body)
+		case *ast.CommClause:
+			pairs(n.Body)
+		case *ast.CompositeLit:
+			var asks ast.Node
+			disabled := false
+			for _, e := range n.Elts {
+				kv, ok := e.(*ast.KeyValueExpr)
 				if !ok {
 					continue
 				}
-				name := types.ExprString(sel.X)
-				if set[name] == nil {
-					set[name] = &fields{}
-					names = append(names, name)
+				switch {
+				case isLiteral(kv.Key, "ClientAuth") && !c.isTLS(kv.Value, "NoClientCert"):
+					asks = kv
+				case isLiteral(kv.Key, "SessionTicketsDisabled"):
+					disabled = isLiteral(kv.Value, "true")
 				}
-				see(set[name], n, sel.Sel.Name, n.Rhs[i])
+			}
+			if asks != nil && !disabled {
+				c.production(asks, RuleResumption, what)
+			}
+		case *ast.AssignStmt:
+			if covered[n] {
+				return true
+			}
+			var targets []ast.Expr
+			for i, target := range n.Lhs {
+				if len(n.Rhs) != len(n.Lhs) || !c.isTLS(n.Rhs[i], "NoClientCert") {
+					targets = append(targets, target)
+				}
+			}
+			written(n, targets...)
+		case *ast.IncDecStmt:
+			written(n, n.X)
+		case *ast.RangeStmt:
+			written(n, n.Key, n.Value)
+		case *ast.UnaryExpr:
+			if n.Op == token.AND {
+				written(n, n.X)
 			}
 		}
 		return true
 	})
-	report := func(asks ast.Node, disabled bool) {
-		if asks != nil && !disabled {
-			c.production(asks, RuleResumption, "ClientAuth without SessionTicketsDisabled")
+}
+
+// paired reports whether the statements do nothing but set ClientAuth and
+// SessionTicketsDisabled = true, once each, on one name. With no other
+// statement, target or call among them, nothing can give the name another
+// configuration, or return, in between.
+func paired(stmts []ast.Stmt) bool {
+	var on, fields []string
+	for _, stmt := range stmts {
+		n, ok := stmt.(*ast.AssignStmt)
+		if !ok || n.Tok != token.ASSIGN || len(n.Rhs) != len(n.Lhs) {
+			return false
 		}
-	}
-	// A literal is covered by its own field or by the field set on a name that
-	// holds it.
-	for _, lit := range literals {
-		disabled := own[lit].disabled
-		for _, name := range holders[lit] {
-			disabled = disabled || set[name] != nil && set[name].disabled
-		}
-		report(own[lit].asks, disabled)
-	}
-	// A name is covered by its own field, or when every literal it holds is.
-	for _, name := range names {
-		disabled := set[name].disabled
-		if lits := held[name]; !disabled && len(lits) > 0 {
-			disabled = true
-			for _, lit := range lits {
-				disabled = disabled && own[lit].disabled
+		for i, target := range n.Lhs {
+			sel, ok := target.(*ast.SelectorExpr)
+			if !ok || !isName(sel.X) || !isName(n.Rhs[i]) {
+				return false
 			}
+			if sel.Sel.Name == "SessionTicketsDisabled" && !isLiteral(n.Rhs[i], "true") {
+				return false
+			}
+			on = append(on, types.ExprString(sel.X))
+			fields = append(fields, sel.Sel.Name)
 		}
-		report(set[name].asks, disabled)
 	}
+	slices.Sort(fields)
+	return slices.Equal(fields, []string{"ClientAuth", "SessionTicketsDisabled"}) && on[0] == on[1]
+}
+
+// isName reports whether e is a name or a chain of them, such as a.b.c.
+func isName(e ast.Expr) bool {
+	for {
+		sel, ok := e.(*ast.SelectorExpr)
+		if !ok {
+			break
+		}
+		e = sel.X
+	}
+	_, ok := e.(*ast.Ident)
+	return ok
 }
 
 // field checks a struct field or a parameter, by its name and its tag's keys.
