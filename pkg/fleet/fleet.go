@@ -231,22 +231,15 @@ func (p *Poller) SetClient(c *http.Client) {
 // at once, and the idle timeout still closes the connections of a peer that has
 // been removed.
 //
-// The transport is cloned, never modified: without TLS settings the client
-// arrives on http.DefaultTransport, which the rest of the process shares. A
-// client whose transport is not an *http.Transport is used as given.
+// The transport is copied, never modified, and dials https peers at TLS 1.3
+// only, whatever versions c's own TLS configuration names. One that is not an
+// *http.Transport is sent through as given, with its answers checked; see
+// outbound.NewTransport.
 func pooled(c *http.Client) *http.Client {
-	base := c.Transport
-	if base == nil {
-		base = http.DefaultTransport
-	}
-	t, ok := base.(*http.Transport)
-	if !ok {
-		return c
-	}
-	t = t.Clone()
-	t.MaxIdleConns = 0 // no cap across hosts; MaxIdleConnsPerHost still bounds each peer
 	own := *c
-	own.Transport = t
+	own.Transport = outbound.NewTransport(c.Transport, func(t *http.Transport) {
+		t.MaxIdleConns = 0 // no cap across hosts; MaxIdleConnsPerHost still bounds each peer
+	})
 	return &own
 }
 

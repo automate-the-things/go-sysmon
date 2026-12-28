@@ -251,7 +251,7 @@ func TestFetch_MutualTLS(t *testing.T) {
 	srv.TLS = &tls.Config{
 		ClientAuth: tls.RequireAndVerifyClientCert,
 		ClientCAs:  clientCAs,
-		MinVersion: tls.VersionTLS12,
+		MinVersion: tls.VersionTLS13,
 	}
 	srv.StartTLS()
 	defer srv.Close()
@@ -296,6 +296,79 @@ func TestFetch_MutualTLS(t *testing.T) {
 	})
 }
 
+// TestFetch_MismatchedClientCertificate: a peer that would serve an anonymous
+// aggregator is still not polled without the certificate that was configured.
+// The served reason names the cause and nothing about the connection.
+func TestFetch_MismatchedClientCertificate(t *testing.T) {
+	certPEM, keyPEM := selfSigned(t)
+	srv := httptest.NewUnstartedServer(snapshotPeer(t))
+	otherCA := x509.NewCertPool()
+	otherCA.AddCert(&x509.Certificate{Raw: []byte("another authority"), RawSubject: []byte("another authority")})
+	srv.TLS = &tls.Config{ClientAuth: tls.VerifyClientCertIfGiven, ClientCAs: otherCA}
+	srv.StartTLS()
+	defer srv.Close()
+
+	dir := t.TempDir()
+	files := outbound.TLS{
+		CAFile:   caFileFor(t, srv),
+		CertFile: filepath.Join(dir, "client.pem"),
+		KeyFile:  filepath.Join(dir, "client-key.pem"),
+	}
+	for path, b := range map[string][]byte{files.CertFile: certPEM, files.KeyFile: keyPEM} {
+		if err := os.WriteFile(path, b, 0o600); err != nil {
+			t.Fatalf("write %s: %v", path, err)
+		}
+	}
+	client, err := outbound.NewTLSClient(0, files)
+	if err != nil {
+		t.Fatalf("NewTLSClient() error = %v", err)
+	}
+	p := testPoller(t)
+	p.SetClient(client)
+
+	_, err = fetchSnapshot(p, config.Peer{Name: "peer", URL: srv.URL}, plaintextAllowed())
+	var unusable *types.TLSClientCertificateError
+	if !errors.As(err, &unusable) {
+		t.Fatalf("fetch() error = %T (%v), want *types.TLSClientCertificateError", err, err)
+	}
+	if want := "fleet: request to peer peer failed: this node's client certificate does not match the peer's request"; err.Error() != want {
+		t.Errorf("fetch() error = %q, want %q", err, want)
+	}
+}
+
+// TestFetch_RefusesAPeerWithoutTLS13 covers the client a Poller starts with and
+// one an embedder installs, whose own configuration allows less.
+func TestFetch_RefusesAPeerWithoutTLS13(t *testing.T) {
+	srv := httptest.NewUnstartedServer(snapshotPeer(t))
+	srv.TLS = &tls.Config{MaxVersion: tls.VersionTLS12} //tlscheck:allow the peer that must be refused
+	srv.StartTLS()
+	defer srv.Close()
+
+	started := New(plaintextAllowed, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	installed := testPoller(t)
+	installed.SetClient(&http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{
+		InsecureSkipVerify: true,
+		MinVersion:         tls.VersionTLS12, //tlscheck:allow an embedder's lower floor, which must be raised
+	}}})
+
+	for name, p := range map[string]*Poller{"New": started, "SetClient": installed} {
+		t.Run(name, func(t *testing.T) {
+			snap, err := fetchSnapshot(p, config.Peer{Name: "peer", URL: srv.URL}, plaintextAllowed())
+			var version *types.TLSVersionError
+			if !errors.As(err, &version) {
+				t.Fatalf("fetch() = %+v, %T (%v), want *types.TLSVersionError", snap, err, err)
+			}
+			if want := srv.Listener.Addr().String(); version.Peer != want {
+				t.Errorf("TLSVersionError.Peer = %q, want %q", version.Peer, want)
+			}
+			// The served message withholds the address the typed error carries.
+			if want := "fleet: request to peer peer failed: peer does not speak TLS 1.3, the only version accepted"; err.Error() != want {
+				t.Errorf("fetch() error = %q, want %q", err, want)
+			}
+		})
+	}
+}
+
 func TestSetClient(t *testing.T) {
 	p := testPoller(t)
 	original := p.client
@@ -317,7 +390,7 @@ func TestSetClient(t *testing.T) {
 		if p.client == original {
 			t.Fatal("SetClient() did not install the client")
 		}
-		installed, ok := p.client.Transport.(*http.Transport)
+		installed, ok := baseTransport(p.client)
 		if p.client.Timeout != 7*time.Second || !ok || installed.TLSClientConfig.ServerName != "peers.example" {
 			t.Errorf("installed client = %+v; want the replacement's timeout and TLS policy", p.client)
 		}

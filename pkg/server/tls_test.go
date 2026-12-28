@@ -105,7 +105,7 @@ func clientFor(t *testing.T, leaf *x509.Certificate) *http.Client {
 	return &http.Client{
 		Timeout: await.Timeout,
 		Transport: &http.Transport{
-			TLSClientConfig: &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12},
+			TLSClientConfig: &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS13},
 		},
 	}
 }
@@ -185,8 +185,8 @@ func TestTLS_StaticCertFilesServeHTTPS(t *testing.T) {
 	if resp.TLS == nil {
 		t.Fatal("response carried no TLS state; the connection was not encrypted")
 	}
-	if resp.TLS.Version < tls.VersionTLS12 {
-		t.Errorf("negotiated TLS version = %x, want at least TLS 1.2", resp.TLS.Version)
+	if resp.TLS.Version != tls.VersionTLS13 {
+		t.Errorf("negotiated TLS version = %x, want TLS 1.3", resp.TLS.Version)
 	}
 }
 
@@ -353,44 +353,76 @@ func TestTLS_CallerConfigIsHonouredAndNotMutated(t *testing.T) {
 	}
 }
 
-// TestTLS_MinVersionDefaultsWhenUnset verifies the server does not inherit
-// Go's willingness to negotiate older protocol versions by default.
-func TestTLS_MinVersionDefaultsWhenUnset(t *testing.T) {
+// TestTLS_RefusesAClientWithoutTLS13 covers every way a listener gets its
+// configuration, with the lower floor an embedder may have set.
+func TestTLS_RefusesAClientWithoutTLS13(t *testing.T) {
 	cert, leaf := selfSigned(t)
-
-	m := newMonitor(t, "minversion-host")
-	waitForSnapshot(t, m)
-
-	srv, err := server.NewWithConfig(server.Config{
-		Monitor: m,
-		Addr:    "127.0.0.1:0",
-		TLS:     &server.TLS{Config: &tls.Config{Certificates: []tls.Certificate{cert}}},
-	})
-	if err != nil {
-		t.Fatalf("NewWithConfig: %v", err)
+	certPath, keyPath := writeKeyPair(t, cert)
+	lower := &tls.Config{
+		Certificates: []tls.Certificate{cert},
+		MinVersion:   tls.VersionTLS12, //tlscheck:allow an embedder's lower floor, which must be raised
 	}
-	addr := startTLSServer(t, srv)
+	hook := func(*tls.ClientHelloInfo) (*tls.Config, error) { return lower, nil }
 
-	// A client capped at TLS 1.1 must be turned away.
-	pool := x509.NewCertPool()
-	pool.AddCert(leaf)
-	old := &http.Client{
-		Timeout: await.Timeout,
-		Transport: &http.Transport{
-			TLSClientConfig: &tls.Config{
+	for name, conf := range map[string]*server.TLS{
+		"static files":              {CertFile: certPath, KeyFile: keyPath},
+		"Config":                    {Config: lower},
+		"GetConfigForClient":        {GetConfigForClient: hook},
+		"Config.GetConfigForClient": {Config: &tls.Config{GetConfigForClient: hook}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := newMonitor(t, "tls13-host")
+			waitForSnapshot(t, m)
+			srv, err := server.NewWithConfig(server.Config{Monitor: m, Addr: "127.0.0.1:0", TLS: conf})
+			if err != nil {
+				t.Fatalf("NewWithConfig: %v", err)
+			}
+			addr := startTLSServer(t, srv)
+
+			pool := x509.NewCertPool()
+			pool.AddCert(leaf)
+			old := &tls.Config{
 				RootCAs:    pool,
-				MinVersion: tls.VersionTLS10,
-				MaxVersion: tls.VersionTLS11,
-			},
-		},
-	}
+				MaxVersion: tls.VersionTLS12, //tlscheck:allow the client that must be refused
+			}
+			conn, err := tls.DialWithDialer(&net.Dialer{Timeout: await.Timeout}, "tcp", addr, old)
+			if err == nil {
+				if err := conn.Close(); err != nil {
+					t.Errorf("close: %v", err)
+				}
+				t.Fatal("a TLS 1.2 client completed a handshake")
+			}
+			var op *net.OpError
+			if !errors.As(err, &op) || op.Err.Error() != tls.AlertError(70).Error() {
+				t.Errorf("client error = %v, want the protocol_version alert", err)
+			}
 
-	resp, err := old.Get("https://" + addr + "/api/snapshot")
-	if err == nil {
-		if err := resp.Body.Close(); err != nil {
-			t.Errorf("close body: %v", err)
-		}
-		t.Fatal("a TLS 1.1 client completed a handshake; the floor should be TLS 1.2")
+			resp, err := clientFor(t, leaf).Get("https://" + addr + "/api/version")
+			if err != nil {
+				t.Fatalf("GET at TLS 1.3: %v", err)
+			}
+			if err := resp.Body.Close(); err != nil {
+				t.Errorf("close body: %v", err)
+			}
+		})
+	}
+}
+
+// TestTLS_MaxVersionBelowTLS13IsRejected: a base configuration that cannot be
+// served at TLS 1.3 is a mistake to report at construction.
+func TestTLS_MaxVersionBelowTLS13IsRejected(t *testing.T) {
+	cert, _ := selfSigned(t)
+	srv, err := server.NewWithConfig(server.Config{
+		Monitor: newMonitor(t, "capped-host"),
+		Addr:    ":0",
+		TLS: &server.TLS{Config: &tls.Config{
+			Certificates: []tls.Certificate{cert},
+			MaxVersion:   tls.VersionTLS12, //tlscheck:allow the cap that must be refused
+		}},
+	})
+	var tlsErr *types.TLSConfigError
+	if srv != nil || !errors.As(err, &tlsErr) {
+		t.Errorf("NewWithConfig() = %v, %T (%v); want *types.TLSConfigError", srv, err, err)
 	}
 }
 
@@ -420,7 +452,7 @@ func TestTLS_GetConfigForClientResolvesPerHandshake(t *testing.T) {
 				}
 				return &tls.Config{
 					Certificates: []tls.Certificate{cert},
-					MinVersion:   tls.VersionTLS12,
+					MinVersion:   tls.VersionTLS12, //tlscheck:allow an embedder's lower floor, which must be raised
 					// Keep ALPN available so HTTP/2 can still be negotiated.
 					NextProtos: []string{"h2", "http/1.1"},
 				}, nil
@@ -440,7 +472,7 @@ func TestTLS_GetConfigForClientResolvesPerHandshake(t *testing.T) {
 			TLSClientConfig: &tls.Config{
 				RootCAs:    pool,
 				ServerName: "sysmon.example",
-				MinVersion: tls.VersionTLS12,
+				MinVersion: tls.VersionTLS13,
 			},
 			// Force a fresh connection per request so the hook runs twice.
 			DisableKeepAlives: true,
@@ -583,7 +615,7 @@ func TestTLS_EventStreamOverHTTPS(t *testing.T) {
 	pool := x509.NewCertPool()
 	pool.AddCert(leaf)
 	transport := &http.Transport{
-		TLSClientConfig: &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12},
+		TLSClientConfig: &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS13},
 	}
 
 	c := dialEventsVia(t, transport, "https://"+addr+"/api/events", false)
@@ -625,7 +657,7 @@ func TestTLS_GzipEventStreamOverHTTPS(t *testing.T) {
 	pool := x509.NewCertPool()
 	pool.AddCert(leaf)
 	transport := &http.Transport{
-		TLSClientConfig: &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12},
+		TLSClientConfig: &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS13},
 	}
 
 	c := dialEventsVia(t, transport, "https://"+addr+"/api/events", true)

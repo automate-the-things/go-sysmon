@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"crypto/tls"
 	"errors"
 	"io"
 	"log/slog"
@@ -15,6 +14,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/jeremyhahn/go-sysmon/pkg/config"
+	"github.com/jeremyhahn/go-sysmon/pkg/outbound"
 )
 
 // defaultHealthcheckTimeout bounds one probe. Short against the image's 5s
@@ -146,17 +146,7 @@ func probeReady(ctx context.Context, target string, timeout time.Duration) error
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	client := &http.Client{
-		Transport: &http.Transport{
-			// The probe dials the address this host's own server is bound to,
-			// as selfRequest does: the question is whether it answers, not who
-			// it is, and the deployed certificate is routinely self-signed or
-			// issued for a name that is not the bind address.
-			// #nosec G402 -- probe of our own listener; identity is not the question
-			TLSClientConfig:   &tls.Config{InsecureSkipVerify: true},
-			DisableKeepAlives: true,
-		},
-	}
+	client := outbound.NewSelfClient()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 	if err != nil {
 		return err

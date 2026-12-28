@@ -7,6 +7,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/jeremyhahn/go-sysmon/internal/tlsconf"
 	"github.com/jeremyhahn/go-sysmon/pkg/types"
 )
 
@@ -35,7 +36,7 @@ type TLS struct {
 	// connection and answer in the peer's name.
 	//
 	// It is named rather than inferred so that turning it on is a decision
-	// someone wrote down. Nothing in this codebase sets it.
+	// someone wrote down. Only the operator's own settings turn it on here.
 	InsecureSkipVerify bool
 }
 
@@ -46,7 +47,9 @@ func (t TLS) Configured() bool {
 	return t.CAFile != "" || t.CertFile != "" || t.KeyFile != "" || t.InsecureSkipVerify
 }
 
-// Config resolves t into a *tls.Config.
+// Config resolves t into a *tls.Config that offers TLS 1.3 only. A server that
+// asks for a certificate gets the configured one, or the handshake fails with a
+// *types.TLSClientCertificateError when it does not match what was asked for.
 //
 // It fails rather than degrades. A CA file that cannot be read, a key pair that
 // does not load, or a bundle with no certificate in it are all configuration
@@ -63,16 +66,9 @@ func (t TLS) Config() (*tls.Config, error) {
 	// InsecureSkipVerify is carried through rather than decided here: this
 	// function's job is to render the settings faithfully, and the judgement
 	// about whether skipping verification is acceptable belongs to the operator
-	// who wrote it in the config file. It defaults false, nothing in this
-	// codebase sets it true, and startup logs a warning when it is on.
-	//
-	// #nosec G402 -- not a hardcoded true; this is the operator's own
-	// fleet.tls.insecure_skip_verify, which has to take effect or the setting
-	// would silently do nothing.
-	cfg := &tls.Config{
-		MinVersion:         tls.VersionTLS12,
-		InsecureSkipVerify: t.InsecureSkipVerify,
-	}
+	// who wrote it in the config file. It defaults false, no setting turns it on
+	// but the operator's own, and startup logs a warning when it is on.
+	opts := tlsconf.ClientOptions{InsecureSkipVerify: t.InsecureSkipVerify}
 
 	if t.CAFile != "" {
 		pem, err := os.ReadFile(t.CAFile)
@@ -88,7 +84,7 @@ func (t TLS) Config() (*tls.Config, error) {
 				Message: "ca_file " + t.CAFile + " contains no PEM certificate",
 			}
 		}
-		cfg.RootCAs = pool
+		opts.RootCAs = pool
 	}
 
 	if t.CertFile != "" {
@@ -99,10 +95,10 @@ func (t TLS) Config() (*tls.Config, error) {
 				Cause:   err,
 			}
 		}
-		cfg.Certificates = []tls.Certificate{cert}
+		opts.Certificates = []tls.Certificate{cert}
 	}
 
-	return cfg, nil
+	return tlsconf.Client(opts), nil
 }
 
 // NewTLSClient returns a client that applies t to every connection it makes and
@@ -125,21 +121,15 @@ func NewTLSClient(timeout time.Duration, t TLS) (*http.Client, error) {
 		return nil, err
 	}
 
-	// Clone the default transport rather than building one, so the connection
-	// pooling, proxy handling and HTTP/2 the standard library sets up are kept.
-	// A bare &http.Transport{} silently loses all of it.
-	transport, ok := http.DefaultTransport.(*http.Transport)
-	if !ok {
+	// Another kind of transport cannot be given the settings, and carrying on
+	// would drop the CA and the certificate without a word.
+	if _, ok := http.DefaultTransport.(*http.Transport); !ok {
 		return nil, &types.TLSConfigError{
 			Message: "http.DefaultTransport is not *http.Transport",
 		}
 	}
-	tr := transport.Clone()
-	tr.TLSClientConfig = cfg
 
-	return &http.Client{
-		Timeout:       timeout,
-		CheckRedirect: Check,
-		Transport:     tr,
-	}, nil
+	c := NewClient(timeout)
+	c.Transport = NewTransport(nil, func(tr *http.Transport) { tr.TLSClientConfig = cfg })
+	return c, nil
 }

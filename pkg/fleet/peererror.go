@@ -11,6 +11,8 @@ import (
 	"net/http"
 	"os"
 	"syscall"
+
+	"github.com/jeremyhahn/go-sysmon/pkg/types"
 )
 
 // PeerRequestError reports a request to a peer that failed before the peer
@@ -60,6 +62,8 @@ var failureRules = []failureRule{
 	timedOut,
 	canceled,
 	lookupFailed,
+	versionRefused,
+	ownCertificateUnusable,
 	certificateRejected,
 	tlsRefused,
 	notTLS,
@@ -116,6 +120,26 @@ func lookupFailed(err error) (string, bool) {
 		return "host name not found", true
 	}
 	return "host name lookup failed", true
+}
+
+// versionRefused covers a peer that speaks no TLS 1.3. The error names the
+// peer's host, so only the outcome is kept.
+func versionRefused(err error) (string, bool) {
+	var version *types.TLSVersionError
+	if errors.As(err, &version) {
+		return "peer does not speak TLS 1.3, the only version accepted", true
+	}
+	return "", false
+}
+
+// ownCertificateUnusable covers a client certificate of this node's that does
+// not match what the peer asked for.
+func ownCertificateUnusable(err error) (string, bool) {
+	var unusable *types.TLSClientCertificateError
+	if errors.As(err, &unusable) {
+		return "this node's client certificate does not match the peer's request", true
+	}
+	return "", false
 }
 
 // certificateRejected covers a peer certificate this node would not accept.
