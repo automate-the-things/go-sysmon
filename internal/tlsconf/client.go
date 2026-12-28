@@ -47,11 +47,28 @@ func HardenClient(cfg *tls.Config) *tls.Config {
 
 	// Left to itself, crypto/tls answers a request that none of Certificates
 	// satisfies with an empty certificate and carries on. The callback is the
-	// one way to stop there instead.
-	if certs := own.Certificates; len(certs) > 0 && own.GetClientCertificate == nil {
+	// one way to stop there instead. A callback of the caller's own keeps its
+	// choice and its errors, but may not choose nothing while a certificate is
+	// configured.
+	certs := own.Certificates
+	if len(certs) == 0 {
+		return own
+	}
+	if choose := own.GetClientCertificate; choose != nil {
 		own.GetClientCertificate = func(req *tls.CertificateRequestInfo) (*tls.Certificate, error) {
-			return certificateFor(req, certs)
+			cert, err := choose(req)
+			if err != nil {
+				return nil, err
+			}
+			if cert == nil || len(cert.Certificate) == 0 {
+				return nil, &types.TLSClientCertificateError{}
+			}
+			return cert, nil
 		}
+		return own
+	}
+	own.GetClientCertificate = func(req *tls.CertificateRequestInfo) (*tls.Certificate, error) {
+		return certificateFor(req, certs)
 	}
 	return own
 }
