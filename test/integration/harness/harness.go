@@ -55,6 +55,7 @@ var Bins struct {
 	Checklatest string
 	Checkpins   string
 	Buildtags   string
+	Tlscheck    string
 	Tsgen       string
 }
 
@@ -111,6 +112,7 @@ func buildAndRun(m *testing.M, dir string) int {
 		{&Bins.Checklatest, "checklatest", "./cmd/checklatest", ""},
 		{&Bins.Checkpins, "checkpins", "./cmd/checkpins", ""},
 		{&Bins.Buildtags, "buildtags", "./cmd/buildtags", ""},
+		{&Bins.Tlscheck, "tlscheck", "./cmd/tlscheck", ""},
 		{&Bins.Tsgen, "tsgen", "./cmd/tsgen", ""},
 	}
 	for _, b := range builds {
@@ -172,7 +174,7 @@ var systemTools = map[string]bool{"/bin/sh": true, "unshare": true}
 func allowedProgram(t *testing.T, bin string) string {
 	t.Helper()
 	switch bin {
-	case Bins.Sysmon, Bins.Server, Bins.Checklatest, Bins.Checkpins, Bins.Buildtags, Bins.Tsgen:
+	case Bins.Sysmon, Bins.Server, Bins.Checklatest, Bins.Checkpins, Bins.Buildtags, Bins.Tlscheck, Bins.Tsgen:
 		return bin
 	}
 	if systemTools[bin] {

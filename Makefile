@@ -179,7 +179,7 @@ INTERVAL ?= 1000
         test-e2e lint lint-workflows fmt fmt-check vet clean docker-build deploy deploy-binary \
         ci ci-fast vulncheck vuln gosec audit check-signed check-conflicts check-cgo-clean release-build release-build-desktop changelog-assemble check-changelog clean-dist \
         build-both generate check-generated check-ts check-nolint \
-        check-build-tags check-release-builder check-devcontainer-base check-cpu-baseline test-fips check-pins check-latest check-runtime-uncached \
+        check-build-tags check-tls check-release-builder check-devcontainer-base check-cpu-baseline test-fips check-pins check-latest check-runtime-uncached \
         tools tool-golangci-lint tool-actionlint tool-gosec tool-govulncheck \
         install-extension-cinnamon uninstall-extension-cinnamon scan-image scan-image-sarif \
         test-extensions test-extensions-desktop desktop-docker-build \
@@ -533,7 +533,7 @@ uninstall-extension-cinnamon: ## Remove the Cinnamon applet
 # must be the pinned version (see GOLANGCI_LINT_VERSION), and `make tools`
 # installs it. check-generated keeps the dashboard's TypeScript in step with
 # pkg/types.
-lint: fmt-check vet lint-workflows check-conflicts check-cgo-clean check-generated check-build-tags check-release-builder check-devcontainer-base check-pins check-runtime-uncached check-nolint check-package-targets check-coverage-exceptions check-ts check-ci-pipeline check-lockfile-registry \
+lint: fmt-check vet lint-workflows check-conflicts check-cgo-clean check-generated check-build-tags check-tls check-release-builder check-devcontainer-base check-pins check-runtime-uncached check-nolint check-package-targets check-coverage-exceptions check-ts check-ci-pipeline check-lockfile-registry \
 	$(addprefix lint-shape-,$(ALL_SHAPES)) ## Run formatting, vet, golangci-lint and the repository's own checks
 
 # golangci-lint in one shape. Its unused check is what finds code that only one
@@ -723,6 +723,12 @@ check-build-tags: ## Check that every build tag belongs to a shape
 	@grep -qE '^RUN go build .*-tags $(IMAGE_TAGS) ' Dockerfile || { \
 		echo "Dockerfile does not build with -tags $(IMAGE_TAGS) (IMAGE_TAGS): update one to match the other."; \
 		exit 1; }
+
+# check-tls fails when Go source could let a connection be made below TLS 1.3,
+# or builds a TLS configuration or an HTTP client outside the packages that own
+# them. The rules are in internal/tlscheck.
+check-tls: ## Check that every TLS connection is TLS 1.3
+	go run ./cmd/tlscheck
 
 # BUILDER_IMAGE is shell text that prints the Dockerfile's builder image,
 # digest included.

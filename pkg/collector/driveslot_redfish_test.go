@@ -2,6 +2,7 @@ package collector
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
@@ -559,6 +560,29 @@ func TestRedfishDriveSlots_VerifiesTheBMCCertificateByDefault(t *testing.T) {
 	cfg.TLS = outbound.TLS{InsecureSkipVerify: true}
 	if _, err := redfishSlots(t, cfg); err != nil {
 		t.Errorf("driveSlots() with the explicit opt-out error = %v", err)
+	}
+}
+
+// TestRedfishDriveSlots_RefusesABMCWithoutTLS13: the account's password is never
+// sent over an older version, and the failure names the controller.
+func TestRedfishDriveSlots_RefusesABMCWithoutTLS13(t *testing.T) {
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		t.Error("a request reached the BMC")
+	}))
+	srv.TLS = &tls.Config{MaxVersion: tls.VersionTLS12} //tlscheck:allow the BMC that must be refused
+	srv.StartTLS()
+	defer srv.Close()
+
+	cfg := newFakeBMC(t, "redfish-dellemc02.json").config(t)
+	cfg.RedfishURL = srv.URL
+	cfg.TLS = outbound.TLS{InsecureSkipVerify: true}
+	_, err := redfishSlots(t, cfg)
+	var version *types.TLSVersionError
+	if !errors.As(err, &version) {
+		t.Fatalf("driveSlots() error = %T (%v), want *types.TLSVersionError", err, err)
+	}
+	if want := srv.Listener.Addr().String(); version.Peer != want {
+		t.Errorf("TLSVersionError.Peer = %q, want %q", version.Peer, want)
 	}
 }
 

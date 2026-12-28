@@ -82,7 +82,7 @@ func newPKI(t *testing.T) pki {
 
 // client trusts the test CA and nothing else.
 func (p pki) client() *http.Client {
-	return &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: p.pool, MinVersion: tls.VersionTLS12}}}
+	return &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: p.pool, MinVersion: tls.VersionTLS13}}}
 }
 
 func newKey(t *testing.T) *ecdsa.PrivateKey {

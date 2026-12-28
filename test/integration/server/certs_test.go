@@ -110,6 +110,6 @@ func writePEM(t *testing.T, path, kind string, der []byte) string {
 // client returns an HTTPS client that trusts only the test CA.
 func (p *testPKI) client() *http.Client {
 	return &http.Client{Transport: &http.Transport{
-		TLSClientConfig: &tls.Config{RootCAs: p.pool, MinVersion: tls.VersionTLS12},
+		TLSClientConfig: &tls.Config{RootCAs: p.pool, MinVersion: tls.VersionTLS13},
 	}}
 }

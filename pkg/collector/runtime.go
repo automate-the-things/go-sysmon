@@ -241,9 +241,9 @@ func findRuntimeSocket() (string, string) {
 // Docker and Podman APIs are HTTP over that socket, so no client library is
 // required.
 func unixHTTPClient(socket string, timeout time.Duration) *http.Client {
-	return &http.Client{
+	return &http.Client{ //tlscheck:allow HTTP over a unix socket, never TLS
 		Timeout: timeout,
-		Transport: &http.Transport{
+		Transport: &http.Transport{ //tlscheck:allow HTTP over a unix socket, never TLS
 			DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 				var d net.Dialer
 				return d.DialContext(ctx, "unix", socket)

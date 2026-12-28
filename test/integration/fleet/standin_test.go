@@ -66,13 +66,20 @@ func newStandIn(t *testing.T) *standIn {
 // requires a client certificate signed by them.
 func newTLSStandIn(t *testing.T, cert tls.Certificate, clientCAs *x509.CertPool) *standIn {
 	t.Helper()
+	cfg := &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS13}
+	if clientCAs != nil {
+		cfg.ClientCAs = clientCAs
+		cfg.ClientAuth = tls.RequireAndVerifyClientCert
+	}
+	return startTLSStandIn(t, cfg)
+}
+
+// startTLSStandIn starts an HTTPS stand-in serving cfg.
+func startTLSStandIn(t *testing.T, cfg *tls.Config) *standIn {
+	t.Helper()
 	s := &standIn{routes: map[string]http.HandlerFunc{}, hits: map[string]int{}, headers: map[string]http.Header{}, queries: map[string]string{}}
 	s.Server = httptest.NewUnstartedServer(http.HandlerFunc(s.serve))
-	s.TLS = &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}
-	if clientCAs != nil {
-		s.TLS.ClientCAs = clientCAs
-		s.TLS.ClientAuth = tls.RequireAndVerifyClientCert
-	}
+	s.TLS = cfg
 	// Handshake failures are the point of several tests; the server's own
 	// complaint about each is noise.
 	s.Config.ErrorLog = log.New(io.Discard, "", 0)

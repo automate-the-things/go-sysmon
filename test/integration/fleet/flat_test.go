@@ -3,6 +3,7 @@
 package fleet
 
 import (
+	"crypto/tls"
 	"net"
 	"net/http"
 	"strings"
@@ -145,6 +146,15 @@ func startMisbehaving(t *testing.T) *misbehaving {
 	expired.handle("/api/summary", jsonAnswer(leafSummary("expired")))
 	m.mtls = newTLSStandIn(t, ca.issue(t, "mtls", leafOptions{}).pair, clientCA.pool)
 	m.mtls.handle("/api/summary", jsonAnswer(leafSummary("mtls")))
+	// A peer that wants a client certificate from an authority other than the
+	// one that signed the aggregator's.
+	otherClients := newTLSStandIn(t, ca.issue(t, "otherclients", leafOptions{}).pair, newAuthority(t, "others").pool)
+	otherClients.handle("/api/summary", jsonAnswer(leafSummary("otherclients")))
+	oldTLS := startTLSStandIn(t, &tls.Config{
+		Certificates: []tls.Certificate{ca.issue(t, "oldtls", leafOptions{}).pair},
+		MaxVersion:   tls.VersionTLS12, //tlscheck:allow the peer the aggregator must refuse
+	})
+	oldTLS.handle("/api/summary", jsonAnswer(leafSummary("oldtls")))
 	// An https peer redirecting to plain http on the same host and port.
 	downgrade := newTLSStandIn(t, ca.issue(t, "downgrade", leafOptions{}).pair, nil)
 	downgrade.handle("/api/summary", func(w http.ResponseWriter, r *http.Request) {
@@ -154,7 +164,8 @@ func startMisbehaving(t *testing.T) *misbehaving {
 	m.peers = []peer{
 		{"broken", broken.URL}, {"dead", dead}, {"downgrade", downgrade.URL}, {"expired", expired.URL}, {"garbled", garbled.URL},
 		{"huge", huge.URL}, {"loop", loop.URL}, {"mtls", m.mtls.URL}, {"offhost", offhost.URL},
-		{"old", m.old.URL}, {"plain", "https://" + hostPort(t, plain.URL)}, {"redirected", m.redirected.URL},
+		{"old", m.old.URL}, {"oldtls", oldTLS.URL}, {"otherclients", otherClients.URL},
+		{"plain", "https://" + hostPort(t, plain.URL)}, {"redirected", m.redirected.URL},
 		{"scheme", scheme.URL}, {"secure", m.secure.URL}, {"slow", slow.URL}, {"truncated", truncated.URL},
 		{"untrusted", untrusted.URL}, {"wronghost", wrongHost.URL},
 	}
@@ -180,20 +191,22 @@ func TestFlat_EveryPeerFailureIsNamedWithoutItsAddress(t *testing.T) {
 	v := awaitFleet(t, agg.Addr, "the one poll of every peer", polled)
 
 	want := map[string]string{
-		"broken":    "peer broken returned HTTP 500",
-		"dead":      "fleet: request to peer dead failed: connection refused",
-		"downgrade": "fleet: request to peer downgrade failed: request failed; see this node's log",
-		"expired":   "fleet: request to peer expired failed: certificate has expired or is not yet valid",
-		"garbled":   "fleet: request to peer garbled failed: malformed response: invalid character '<' looking for beginning of value",
-		"huge":      "peer huge returned HTTP 404",
-		"loop":      "fleet: request to peer loop failed: request failed; see this node's log",
-		"offhost":   "fleet: request to peer offhost failed: request failed; see this node's log",
-		"plain":     "fleet: request to peer plain failed: peer did not answer with TLS",
-		"scheme":    "fleet: request to peer scheme failed: request failed; see this node's log",
-		"slow":      "fleet: request to peer slow failed: timed out",
-		"truncated": "fleet: request to peer truncated failed: connection closed before a complete response",
-		"untrusted": "fleet: request to peer untrusted failed: certificate signed by an unknown authority",
-		"wronghost": "fleet: request to peer wronghost failed: certificate is not valid for the peer's host name",
+		"broken":       "peer broken returned HTTP 500",
+		"dead":         "fleet: request to peer dead failed: connection refused",
+		"downgrade":    "fleet: request to peer downgrade failed: request failed; see this node's log",
+		"expired":      "fleet: request to peer expired failed: certificate has expired or is not yet valid",
+		"garbled":      "fleet: request to peer garbled failed: malformed response: invalid character '<' looking for beginning of value",
+		"huge":         "peer huge returned HTTP 404",
+		"loop":         "fleet: request to peer loop failed: request failed; see this node's log",
+		"offhost":      "fleet: request to peer offhost failed: request failed; see this node's log",
+		"oldtls":       "fleet: request to peer oldtls failed: peer does not speak TLS 1.3, the only version accepted",
+		"otherclients": "fleet: request to peer otherclients failed: this node's client certificate does not match the peer's request",
+		"plain":        "fleet: request to peer plain failed: peer did not answer with TLS",
+		"scheme":       "fleet: request to peer scheme failed: request failed; see this node's log",
+		"slow":         "fleet: request to peer slow failed: timed out",
+		"truncated":    "fleet: request to peer truncated failed: connection closed before a complete response",
+		"untrusted":    "fleet: request to peer untrusted failed: certificate signed by an unknown authority",
+		"wronghost":    "fleet: request to peer wronghost failed: certificate is not valid for the peer's host name",
 	}
 	for name, msg := range want {
 		n := node(t, v, name)
