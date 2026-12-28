@@ -111,7 +111,7 @@ tlscheck: every TLS connection is TLS 1.3, built by internal/tlsconf; see docs/t
 | Configuration | A `tls.Config`, or a `crypto/tls` call that dials or listens, outside `internal/tlsconf`; `ServeTLS` outside `pkg/server` |
 | Setting | A flag, key, environment variable, field, parameter, build tag or `//go:debug` line that selects a TLS version, and a `MinVersion` or `MaxVersion` set outside `internal/tlsconf` |
 | Groups | `CurvePreferences`, which would replace Go's hybrid post-quantum default |
-| Resumption | `ClientAuth` set in a function that does not also set `SessionTicketsDisabled: true`; session ticket keys and hooks |
+| Resumption | A configuration that sets `ClientAuth` without `SessionTicketsDisabled: true` of its own: in its literal, or set on the name that holds it in the same declaration. A package-level literal must carry it itself. Also session ticket keys and hooks |
 | Client | An `http.Client`, an `http.Transport` or one of the `net/http` defaults outside `pkg/outbound` |
 
 Test files, and everything under `test/`, answer only to the version rule. A
