@@ -159,17 +159,17 @@ func TestCheck_AcceptsWhatFollowsTheRules(t *testing.T) {
 	return c
 }`},
 		"a package-level literal with tickets disabled": {"internal/tlsconf/p.go", tlsHeader + "var c = &tls.Config{ClientAuth: tls.RequireAnyClientCert, SessionTicketsDisabled: true}"},
-		"no client certificate, tickets left on": {"internal/tlsconf/p.go", tlsHeader + "func f(c *tls.Config) { c.ClientAuth = tls.NoClientCert }"},
-		"a configuration passed along":           {"p/p.go", tlsHeader + "type s struct{ c *tls.Config }\nfunc f(c *tls.Config) *tls.Config { return c }"},
-		"the package that makes clients":         {"pkg/outbound/p.go", httpHeader + "var c = &http.Client{Transport: &http.Transport{}}"},
-		"the package that serves TLS":            {"pkg/server/p.go", httpHeader + "func f(s *http.Server) error { return s.ServeTLS(nil, \"\", \"\") }"},
-		"a client passed along":                  {"p/p.go", httpHeader + "func f(c *http.Client) {}"},
-		"an annotated client":                    {"p/p.go", httpHeader + "var c = &http.Client{} //tlscheck:allow HTTP over a unix socket"},
-		"a test's annotation on the same line":   {"p/p_test.go", tlsHeader + "var c = tls.Config{MaxVersion: tls.VersionTLS12} //tlscheck:allow the refused peer"},
-		"a test's annotation on the line above":  {"p/p_test.go", tlsHeader + "//tlscheck:allow the refused peer\nvar c = tls.Config{MaxVersion: 0x0303}"},
-		"a test's own configuration":             {"p/p_test.go", tlsHeader + "var c = tls.Config{ClientAuth: tls.RequireAnyClientCert, MinVersion: tls.VersionTLS13}"},
-		"names that choose no version":           {"p/p.go", "package p\ntype s struct {\n\tTLSCert, Version, TLSTerminated string `json:\"tls_cert\"`\n}\nvar m = \"the peer's TLS version is too old\""},
-		"another package called tls":             {"p/p.go", "package p\nimport \"example.com/tls\"\nvar c = tls.Config{}"},
+		"no client certificate, tickets left on":        {"internal/tlsconf/p.go", tlsHeader + "func f(c *tls.Config) { c.ClientAuth = tls.NoClientCert }"},
+		"a configuration passed along":                  {"p/p.go", tlsHeader + "type s struct{ c *tls.Config }\nfunc f(c *tls.Config) *tls.Config { return c }"},
+		"the package that makes clients":                {"pkg/outbound/p.go", httpHeader + "var c = &http.Client{Transport: &http.Transport{}}"},
+		"the package that serves TLS":                   {"pkg/server/p.go", httpHeader + "func f(s *http.Server) error { return s.ServeTLS(nil, \"\", \"\") }"},
+		"a client passed along":                         {"p/p.go", httpHeader + "func f(c *http.Client) {}"},
+		"an annotated client":                           {"p/p.go", httpHeader + "var c = &http.Client{} //tlscheck:allow HTTP over a unix socket"},
+		"a test's annotation on the same line":          {"p/p_test.go", tlsHeader + "var c = tls.Config{MaxVersion: tls.VersionTLS12} //tlscheck:allow the refused peer"},
+		"a test's annotation on the line above":         {"p/p_test.go", tlsHeader + "//tlscheck:allow the refused peer\nvar c = tls.Config{MaxVersion: 0x0303}"},
+		"a test's own configuration":                    {"p/p_test.go", tlsHeader + "var c = tls.Config{ClientAuth: tls.RequireAnyClientCert, MinVersion: tls.VersionTLS13}"},
+		"names that choose no version":                  {"p/p.go", "package p\ntype s struct {\n\tTLSCert, Version, TLSTerminated string `json:\"tls_cert\"`\n}\nvar m = \"the peer's TLS version is too old\""},
+		"another package called tls":                    {"p/p.go", "package p\nimport \"example.com/tls\"\nvar c = tls.Config{}"},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
