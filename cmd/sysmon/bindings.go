@@ -1,3 +1,16 @@
+// Copyright (c) 2026 Jeremy Hahn
+// Copyright (c) 2026 Automate The Things, LLC
+//
+// This file is part of go-sysmon.
+//
+// go-sysmon is dual-licensed:
+//
+// 1. GNU Affero General Public License v3.0 (AGPL-3.0)
+//    See LICENSE file or visit https://www.gnu.org/licenses/agpl-3.0.html
+//
+// 2. Commercial License
+//    Contact licensing@automatethethings.com for commercial licensing options.
+
 // bindings.go wires the system monitor to the Wails frontend. It is compiled
 // for all build targets so that the type is always available; the desktop
 // build uses it directly while the stub build never instantiates it.
