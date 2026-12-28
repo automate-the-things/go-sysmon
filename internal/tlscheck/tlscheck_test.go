@@ -102,6 +102,15 @@ func TestCheck_ReportsEachWayToBreakARule(t *testing.T) {
 		"tickets left on":     {file: "internal/tlsconf/p.go", body: tlsHeader + "func f(c *tls.Config) { c.ClientAuth = tls.RequireAnyClientCert }", want: RuleResumption},
 		"tickets left on, literal": {
 			file: "internal/tlsconf/p.go", body: tlsHeader + "func f() any { return &tls.Config{ClientAuth: tls.RequireAnyClientCert} }", want: RuleResumption},
+		"tickets left on, package-level literal": {
+			file: "internal/tlsconf/p.go", body: tlsHeader + "var c = &tls.Config{ClientAuth: tls.RequireAnyClientCert}", want: RuleResumption},
+		"tickets disabled on another literal": {
+			file: "internal/tlsconf/p.go", body: tlsHeader + "func f() (*tls.Config, *tls.Config) {\n\ta := &tls.Config{ClientAuth: tls.RequireAnyClientCert}\n\tb := &tls.Config{SessionTicketsDisabled: true}\n\treturn a, b\n}",
+			want: RuleResumption, line: 5},
+		"tickets disabled on another configuration": {
+			file: "internal/tlsconf/p.go", body: tlsHeader + "func f(a, b *tls.Config) { a.ClientAuth = tls.RequireAnyClientCert; b.SessionTicketsDisabled = true }", want: RuleResumption},
+		"tickets disabled on another package-level literal": {
+			file: "internal/tlsconf/p.go", body: tlsHeader + "var a = &tls.Config{ClientAuth: tls.RequireAnyClientCert}\nvar b = tls.Config{SessionTicketsDisabled: true}", want: RuleResumption},
 		"tickets turned on":     {file: "internal/tlsconf/p.go", body: tlsHeader + "func f(c *tls.Config) { c.SessionTicketsDisabled = false }", want: RuleResumption},
 		"ticket keys installed": {body: tlsHeader + "func f(c *tls.Config) { c.SetSessionTicketKeys(nil) }", want: RuleResumption},
 		"session hook":          {body: tlsHeader + "func f(c *tls.Config) { c.UnwrapSession = nil }", want: RuleResumption},
@@ -139,6 +148,17 @@ func TestCheck_AcceptsWhatFollowsTheRules(t *testing.T) {
 	c.SessionTicketsDisabled = true
 	return &tls.Config{MinVersion: tls.VersionTLS13}
 }`},
+		"a literal held by a name, tickets disabled on the name": {"internal/tlsconf/p.go", tlsHeader + `func f() *tls.Config {
+	c := &tls.Config{ClientAuth: tls.RequireAnyClientCert}
+	c.SessionTicketsDisabled = true
+	return c
+}`},
+		"a name, tickets disabled in its literal": {"internal/tlsconf/p.go", tlsHeader + `func f() *tls.Config {
+	var c = &tls.Config{SessionTicketsDisabled: true}
+	c.ClientAuth = tls.RequireAnyClientCert
+	return c
+}`},
+		"a package-level literal with tickets disabled": {"internal/tlsconf/p.go", tlsHeader + "var c = &tls.Config{ClientAuth: tls.RequireAnyClientCert, SessionTicketsDisabled: true}"},
 		"no client certificate, tickets left on": {"internal/tlsconf/p.go", tlsHeader + "func f(c *tls.Config) { c.ClientAuth = tls.NoClientCert }"},
 		"a configuration passed along":           {"p/p.go", tlsHeader + "type s struct{ c *tls.Config }\nfunc f(c *tls.Config) *tls.Config { return c }"},
 		"the package that makes clients":         {"pkg/outbound/p.go", httpHeader + "var c = &http.Client{Transport: &http.Transport{}}"},

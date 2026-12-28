@@ -19,6 +19,7 @@ import (
 	"go/build/constraint"
 	"go/parser"
 	"go/token"
+	"go/types"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -157,6 +158,9 @@ func checkFile(path, rel string) ([]Violation, error) {
 	c.comments(f)
 	c.imports(f)
 	ast.Inspect(f, c.node)
+	for _, decl := range f.Decls {
+		c.clientAuth(decl)
+	}
 	for _, a := range c.allowed {
 		if !a.used || a.reason == "" {
 			c.found = append(c.found, Violation{File: rel, Line: a.line, Rule: RuleAnnotation, What: annotation})
@@ -269,8 +273,6 @@ func (c *checker) node(n ast.Node) bool {
 				c.set(sel, sel.Sel.Name, value)
 			}
 		}
-	case *ast.FuncDecl:
-		c.clientAuth(n)
 	case *ast.CallExpr:
 		if sel, ok := n.Fun.(*ast.SelectorExpr); ok {
 			c.method(sel)
@@ -388,34 +390,102 @@ func (c *checker) set(at ast.Node, field string, value ast.Expr) {
 
 // clientAuth reports a function that asks for client certificates and does not
 // disable session tickets as well.
-func (c *checker) clientAuth(f *ast.FuncDecl) {
-	var asks ast.Node
-	disabled := false
-	see := func(at ast.Node, field string, value ast.Expr) {
+// clientAuth reports a configuration that asks for client certificates and
+// does not disable session tickets as well. Each configuration is judged by its
+// own fields: those written in its literal, and those set on the name that
+// holds it within the same top-level declaration. A package-level literal is
+// judged by its literal alone, so it must carry SessionTicketsDisabled itself.
+func (c *checker) clientAuth(decl ast.Decl) {
+	type fields struct {
+		asks     ast.Node
+		disabled bool
+	}
+	see := func(into *fields, at ast.Node, field string, value ast.Expr) {
 		switch {
 		case field == "ClientAuth" && !c.isTLS(value, "NoClientCert"):
-			asks = at
+			into.asks = at
 		case field == "SessionTicketsDisabled" && isLiteral(value, "true"):
-			disabled = true
+			into.disabled = true
 		}
 	}
-	ast.Inspect(f, func(n ast.Node) bool {
+	var literals []*ast.CompositeLit
+	own := make(map[*ast.CompositeLit]*fields)
+	holders := make(map[*ast.CompositeLit][]string) // the names a literal was given to
+	held := make(map[string][]*ast.CompositeLit)    // the literals a name was given
+	var names []string
+	set := make(map[string]*fields) // the fields set on a name
+	hold := func(name string, value ast.Expr) {
+		if u, ok := value.(*ast.UnaryExpr); ok && u.Op == token.AND {
+			value = u.X
+		}
+		if lit, ok := value.(*ast.CompositeLit); ok {
+			held[name] = append(held[name], lit)
+			holders[lit] = append(holders[lit], name)
+		}
+	}
+	ast.Inspect(decl, func(n ast.Node) bool {
 		switch n := n.(type) {
-		case *ast.KeyValueExpr:
-			if key, ok := n.Key.(*ast.Ident); ok {
-				see(n, key.Name, n.Value)
+		case *ast.CompositeLit:
+			f := &fields{}
+			for _, e := range n.Elts {
+				if kv, ok := e.(*ast.KeyValueExpr); ok {
+					if key, ok := kv.Key.(*ast.Ident); ok {
+						see(f, kv, key.Name, kv.Value)
+					}
+				}
+			}
+			own[n] = f
+			literals = append(literals, n)
+		case *ast.ValueSpec:
+			if len(n.Values) == len(n.Names) {
+				for i, name := range n.Names {
+					hold(name.Name, n.Values[i])
+				}
 			}
 		case *ast.AssignStmt:
+			if len(n.Rhs) != len(n.Lhs) {
+				return true
+			}
 			for i, lhs := range n.Lhs {
-				if sel, ok := lhs.(*ast.SelectorExpr); ok && len(n.Rhs) == len(n.Lhs) {
-					see(n, sel.Sel.Name, n.Rhs[i])
+				hold(types.ExprString(lhs), n.Rhs[i])
+				sel, ok := lhs.(*ast.SelectorExpr)
+				if !ok {
+					continue
 				}
+				name := types.ExprString(sel.X)
+				if set[name] == nil {
+					set[name] = &fields{}
+					names = append(names, name)
+				}
+				see(set[name], n, sel.Sel.Name, n.Rhs[i])
 			}
 		}
 		return true
 	})
-	if asks != nil && !disabled {
-		c.production(asks, RuleResumption, "ClientAuth without SessionTicketsDisabled")
+	report := func(asks ast.Node, disabled bool) {
+		if asks != nil && !disabled {
+			c.production(asks, RuleResumption, "ClientAuth without SessionTicketsDisabled")
+		}
+	}
+	// A literal is covered by its own field or by the field set on a name that
+	// holds it.
+	for _, lit := range literals {
+		disabled := own[lit].disabled
+		for _, name := range holders[lit] {
+			disabled = disabled || set[name] != nil && set[name].disabled
+		}
+		report(own[lit].asks, disabled)
+	}
+	// A name is covered by its own field, or when every literal it holds is.
+	for _, name := range names {
+		disabled := set[name].disabled
+		if lits := held[name]; !disabled && len(lits) > 0 {
+			disabled = true
+			for _, lit := range lits {
+				disabled = disabled && own[lit].disabled
+			}
+		}
+		report(set[name].asks, disabled)
 	}
 }
 
