@@ -10,7 +10,7 @@ require (
 	github.com/shirou/gopsutil/v4 v4.26.11
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/viper v1.21.0
-	github.com/wailsapp/wails/v2 v2.17.4
+	github.com/wailsapp/wails/v2 v2.17.5
 	go.yaml.in/yaml/v3 v3.0.6
 	golang.org/x/mod v0.44.0
 	golang.org/x/net v0.65.0
